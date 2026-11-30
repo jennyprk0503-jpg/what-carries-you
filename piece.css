@@ -1,0 +1,50 @@
+/* Layout: one stage, two grounds. The same two colors swapped, so each side is the other's inside.
+   Single look by choice. Vermilion appears only where the double's trace is shown. */
+:root{--ink:#263a78;--skin:#f5dfe8;--mutation:#c02a4a;
+ --face:"Anybody","Avenir Next","Helvetica Neue",sans-serif;
+ --t-big:clamp(2.1rem,5.6vw,5rem);--t-body:clamp(1rem,1.25vw,1.15rem);--t-small:.875rem}
+html,body{height:100%;margin:0}[hidden]{display:none!important}:root{color-scheme:light}
+body{background:var(--skin);color:var(--ink);font-family:var(--face);font-size:var(--t-body);line-height:1.5;overflow:hidden}
+#stage{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+.live #stage{cursor:none}
+.half{position:fixed;display:flex;flex-direction:column;gap:1rem;pointer-events:none;
+ padding-block:max(2rem,env(safe-area-inset-top,0px)) max(2rem,env(safe-area-inset-bottom,0px));
+ padding-left:max(2rem,env(safe-area-inset-left,0px));padding-right:max(2rem,env(safe-area-inset-right,0px));box-sizing:border-box}
+.half>*{pointer-events:auto;margin:0}
+.a{left:0;top:0;width:50%;height:100%;color:var(--skin)}
+.b{right:0;bottom:0;width:50%;height:100%;color:var(--ink)}
+.low{justify-content:flex-end;align-items:flex-start}
+h1,h2{font-size:var(--t-big);line-height:.95;font-weight:600;text-wrap:balance;letter-spacing:-.01em}
+h1{font-stretch:62%}
+#intro h2,.b h2{font-stretch:125%}
+.a h2{font-stretch:62%}
+#intro .b p{max-width:34ch}
+.row{display:flex;flex-wrap:wrap;gap:.75rem}
+button{font:inherit;font-weight:600;min-height:44px;padding:.5rem 1.2rem;border:2px solid currentColor;background:transparent;color:inherit;border-radius:0;cursor:pointer}
+button:hover{background:currentColor}
+button:hover span{filter:none}
+.b button:hover,.dark button:hover{color:var(--skin);background:var(--ink)}
+.a button:hover,.light button:hover{color:var(--ink);background:var(--skin)}
+button:focus-visible{outline:3px solid var(--mutation);outline-offset:3px}
+.quiet{border:0;padding:.5rem 0;font-weight:400;font-size:var(--t-small);text-decoration:underline;text-underline-offset:.25em}
+.quiet:hover{background:none!important;color:inherit!important;text-decoration-thickness:2px}
+.small{font-size:var(--t-small)}
+#prompt{position:fixed;left:0;right:0;bottom:max(2.5rem,env(safe-area-inset-bottom,0px));text-align:center;pointer-events:none;margin:0;
+ padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));font-size:1.25rem;font-stretch:110%;transition:opacity 1.2s}
+#result{position:fixed;left:0;bottom:0;box-sizing:border-box;width:min(44rem,56%);display:flex;flex-direction:column;gap:1rem;
+ padding-block:2rem max(2rem,env(safe-area-inset-bottom,0px));padding-left:max(2rem,env(safe-area-inset-left,0px));padding-right:max(2rem,env(safe-area-inset-right,0px))}
+#result>*{margin:0}
+#result p{max-width:46ch}
+.dark{color:var(--ink)}.light{color:var(--skin)}
+.trace{display:grid;grid-template-columns:8.5rem minmax(0,1fr);gap:.35rem 1rem;align-items:center;font-size:var(--t-small);font-variant-numeric:tabular-nums}
+.trace svg{width:100%;height:38px;display:block}
+#inside{position:fixed;right:max(16px,env(safe-area-inset-right,0px));top:max(16px,env(safe-area-inset-top,0px));background:var(--skin);color:var(--ink);border:2px solid var(--ink);padding:.8rem 1rem;font-size:var(--t-small);font-variant-numeric:tabular-nums;line-height:1.6;white-space:pre;pointer-events:none}
+@media (orientation:portrait),(max-width:640px){
+ .a,.b{width:100%;height:50%}
+ .half{padding-left:max(1.1rem,env(safe-area-inset-left,0px));padding-right:max(1.1rem,env(safe-area-inset-right,0px));padding-block:1.25rem;gap:.7rem}
+ #result{width:100%;padding-left:max(1.1rem,env(safe-area-inset-left,0px));padding-right:max(1.1rem,env(safe-area-inset-right,0px))}
+ .trace{grid-template-columns:6.5rem minmax(0,1fr)}
+}
+
+.demo #intro,.demo #prompt,.demo #ask,.demo #result{display:none}.demo #stage{touch-action:pan-y}
+#intro a{color:inherit;text-underline-offset:.25em}#intro a:focus-visible{outline:3px solid var(--mutation);outline-offset:3px}

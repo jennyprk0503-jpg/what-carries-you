@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>What Carries You</title>
+<meta name="description" content="An interactive piece about what keeps you yourself: your outline, your hidden pattern, or recognition.">
+<meta property="og:title" content="What Carries You">
+<meta property="og:description" content="An interactive piece about what keeps you yourself: your outline, your hidden pattern, or recognition.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,300..700&display=swap">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="hero">
+ <iframe src="piece.html?show=hero" title="Two figures moving on their own" tabindex="-1" aria-hidden="true"></iframe>
+ <div class="side left"><h1>What carries you</h1></div>
+ <div class="side right"><p>An interactive piece for one person. A form you don’t recognize learns how you move. A double keeps your outline and slowly moves differently.</p>
+ <div class="row"><a class="btn" href="piece.html">Enter the piece</a><span class="small">About 90 seconds, with a cursor or camera</span></div></div>
+</header>
+<main>
+<section class="wrap question"><h2>Where does the mind live?</h2>
+ <p class="lead">What something looks like and what it is can separate. This piece pairs two ideas that pull identity apart from opposite ends, then asks you which half you would call yourself.</p></section>
+
+<section class="pair">
+ <div class="dark"><h3>Same memory, different form</h3>
+  <p>Rupert Sheldrake’s morphic resonance proposes that forms can look different on the outside while sharing an invisible memory, carried through morphic fields.</p>
+  <p class="small">Scientists have not accepted it as an explanation of nature. Here it is a way to think about habit and form.</p></div>
+ <div class="pale"><h3>Same form, different memory</h3>
+  <p>In the film <cite>Annihilation</cite> (2018), the outside stays while the DNA inside keeps mutating, until the copy looks like the original and is nothing like it.</p></div>
+</section>
+
+<section class="demo dark"><div class="wrap"><h2>One movement, six forms</h2><p>Move across them. Every form is driven by the same memory.</p></div>
+ <iframe class="shapes" src="piece.html?show=shapes" title="Six line forms driven by your cursor" loading="lazy"></iframe></section>
+
+<section class="demo pale"><div class="wrap"><h2>One outline, two movers</h2><p>The left one follows you. The right one is its double. Raise the drift and keep moving.</p>
+ <label class="drift" for="drift"><span>Drift</span><input id="drift" type="range" min="0" max="100" value="0"><output id="driftOut" for="drift">0%</output></label></div>
+ <iframe class="double" src="piece.html?show=double" id="doubleFrame" title="Your outline and its double" loading="lazy"></iframe></section>
+
+<section class="wrap steps"><h2>How it plays</h2>
+ <ol>
+  <li><h3>It learns you</h3><p>You move for about twenty seconds. It records speed, hesitation, rhythm and turning: a movement signature.</p></li>
+  <li><h3>The screen divides</h3><p>One side recalls moments when your speed was close to what it is now. The other begins as you and drifts.</p></li>
+  <li><h3>It asks “Is this you?”</h3><p>Choose the pattern, choose the surface, or keep looking. Each choice has its own ending and shows how closely each side matched your habits.</p></li>
+ </ol>
+ <p class="small">Camera images are processed on your device and never saved. A short movement trace stays in your own browser, so later forms can remember it. You can erase it at the end of the piece.</p></section>
+</main>
+<footer class="dark"><div class="wrap"><h2>Which one is you?</h2><a class="btn" href="piece.html">Enter the piece</a></div></footer>
+<script>
+const d=document.getElementById('drift'),f=document.getElementById('doubleFrame'),o=document.getElementById('driftOut');
+const send=()=>{o.textContent=d.value+'%';f.contentWindow.postMessage({drift:d.value/100},location.protocol==='file:'?'*':location.origin)};
+d.addEventListener('input',send);f.addEventListener('load',send);
+</script>
+</body>
+</html>
