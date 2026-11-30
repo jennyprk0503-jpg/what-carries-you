@@ -1,9 +1,9 @@
 /* Layout: one stage, two grounds. The same two colors swapped, so each side is the other's inside.
    Single look by choice. Vermilion appears only where the double's trace is shown. */
-:root{--ink:#263a78;--skin:#f5dfe8;--mutation:#c02a4a;
+:root{--ink:#d8e6f0;--skin:#0a252e;--mutation:#d6a2ff;
  --face:"Anybody","Avenir Next","Helvetica Neue",sans-serif;
  --t-big:clamp(2.1rem,5.6vw,5rem);--t-body:clamp(1rem,1.25vw,1.15rem);--t-small:.875rem}
-html,body{height:100%;margin:0}[hidden]{display:none!important}:root{color-scheme:light}
+html,body{height:100%;margin:0}[hidden]{display:none!important}:root{color-scheme:dark}
 body{background:var(--skin);color:var(--ink);font-family:var(--face);font-size:var(--t-body);line-height:1.5;overflow:hidden}
 #stage{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
 .live #stage{cursor:none}
@@ -11,7 +11,7 @@ body{background:var(--skin);color:var(--ink);font-family:var(--face);font-size:v
  padding-block:max(2rem,env(safe-area-inset-top,0px)) max(2rem,env(safe-area-inset-bottom,0px));
  padding-left:max(2rem,env(safe-area-inset-left,0px));padding-right:max(2rem,env(safe-area-inset-right,0px));box-sizing:border-box}
 .half>*{pointer-events:auto;margin:0}
-.a{left:0;top:0;width:50%;height:100%;color:var(--skin)}
+.a{left:0;top:0;width:50%;height:100%;color:var(--ink)}
 .b{right:0;bottom:0;width:50%;height:100%;color:var(--ink)}
 .low{justify-content:flex-end;align-items:flex-start}
 h1,h2{font-size:var(--t-big);line-height:.95;font-weight:600;text-wrap:balance;letter-spacing:-.01em}
@@ -24,7 +24,7 @@ button{font:inherit;font-weight:600;min-height:44px;padding:.5rem 1.2rem;border:
 button:hover{background:currentColor}
 button:hover span{filter:none}
 .b button:hover,.dark button:hover{color:var(--skin);background:var(--ink)}
-.a button:hover,.light button:hover{color:var(--ink);background:var(--skin)}
+.a button:hover,.light button:hover{color:var(--skin);background:var(--ink)}
 button:focus-visible{outline:3px solid var(--mutation);outline-offset:3px}
 .quiet{border:0;padding:.5rem 0;font-weight:400;font-size:var(--t-small);text-decoration:underline;text-underline-offset:.25em}
 .quiet:hover{background:none!important;color:inherit!important;text-decoration-thickness:2px}
@@ -35,7 +35,7 @@ button:focus-visible{outline:3px solid var(--mutation);outline-offset:3px}
  padding-block:2rem max(2rem,env(safe-area-inset-bottom,0px));padding-left:max(2rem,env(safe-area-inset-left,0px));padding-right:max(2rem,env(safe-area-inset-right,0px))}
 #result>*{margin:0}
 #result p{max-width:46ch}
-.dark{color:var(--ink)}.light{color:var(--skin)}
+.dark{color:var(--ink)}.light{color:var(--ink)}
 .trace{display:grid;grid-template-columns:8.5rem minmax(0,1fr);gap:.35rem 1rem;align-items:center;font-size:var(--t-small);font-variant-numeric:tabular-nums}
 .trace svg{width:100%;height:38px;display:block}
 #inside{position:fixed;right:max(16px,env(safe-area-inset-right,0px));top:max(16px,env(safe-area-inset-top,0px));background:var(--skin);color:var(--ink);border:2px solid var(--ink);padding:.8rem 1rem;font-size:var(--t-small);font-variant-numeric:tabular-nums;line-height:1.6;white-space:pre;pointer-events:none}
@@ -48,3 +48,4 @@ button:focus-visible{outline:3px solid var(--mutation);outline-offset:3px}
 
 .demo #intro,.demo #prompt,.demo #ask,.demo #result{display:none}.demo #stage{touch-action:pan-y}
 #intro a{color:inherit;text-underline-offset:.25em}#intro a:focus-visible{outline:3px solid var(--mutation);outline-offset:3px}
+.a :focus-visible,.light :focus-visible{outline-color:#d6a2ff}

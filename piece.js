@@ -2,7 +2,11 @@
 const SHOW=new URLSearchParams(location.search).get('show');
 if(SHOW)document.documentElement.classList.add('demo');
 const $=id=>document.getElementById(id), cv=$('stage'), c=cv.getContext('2d');
-const INK='#263a78', SKIN='#f5dfe8', TAU=Math.PI*2;
+const INK='#d8e6f0', SKIN='#0a252e', TAU=Math.PI*2;
+/* Grounds: midnight with a faint indigo core; deep water with a faint light in it */
+const wash=(x,y,w,h,cx,cy,A,B)=>{const g=c.createRadialGradient(x+w*cx,y+h*cy,0,x+w*cx,y+h*cy,Math.hypot(w,h)*.72);g.addColorStop(0,A);g.addColorStop(1,B);c.globalAlpha=1;c.fillStyle=g;c.fillRect(x,y,w,h)};
+const midnight=(x,y,w,h)=>wash(x,y,w,h,.5,.45,'#1d2352','#070a18'),mist=(x,y,w,h)=>wash(x,y,w,h,.5,.35,'#12505a','#03141a');
+const ICE='#9be8ee',VIOLET='#a88cff';
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)), lerp=(a,b,t)=>a+(b-a)*t, R=Math.random;
 const ease=t=>t*t*(3-2*t);
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -75,7 +79,7 @@ function Form(){return{hist:[],e:0,tw:0,ph:0,t:0,log:[],feed(q){
   this.hist.unshift({e:this.e,p:this.ph});if(this.hist.length>110)this.hist.pop();this.log.push(q);if(this.log.length>7200)this.log.shift();this.t+=1/60},
  draw(cx,cy,r,col,alpha){
   const n=SHAPES.length,f=this.t/MORPH,a=Math.floor(f)%n,b=(a+1)%n,m=ease(clamp((f%1-.62)/.38));
-  c.save();c.translate(cx,cy);c.strokeStyle=col;c.lineJoin=c.lineCap='round';c.lineWidth=Math.max(1,r*.0026);
+  c.save();c.translate(cx,cy);const lg=c.createLinearGradient(-r*.4,-r*.4,r*.4,r*.4);lg.addColorStop(0,ICE);lg.addColorStop(.55,'#8ea6f5');lg.addColorStop(1,VIOLET);c.strokeStyle=lg;c.lineJoin=c.lineCap='round';c.lineWidth=Math.max(1,r*.0026);
   for(let i=0;i<NU;i++){
     const u=(i+.5)/NU,h=this.hist[Math.min(this.hist.length-1,Math.floor(u*90))]||{e:0,p:0},amp=.062*Math.tanh(h.e*.9);
     c.beginPath();
@@ -98,8 +102,8 @@ function Body(){return{p:null,draw(hx,hy,r,genome,col){
   const H=[2,3,4].map((h,i)=>{let x=0,y=0;for(let j=0;j<NB;j++){const t=j/NB*TAU*(i+1);x+=genome[j]*Math.cos(t);y+=genome[j]*Math.sin(t)}
     return{h,a:Math.min(.13,Math.hypot(x,y)/NB*[.9,.6,.4][i]),f:Math.atan2(y,x)}});
   const contour=(x,y,q)=>{c.beginPath();for(let i=0;i<=96;i++){const t=i/96*TAU;let k=1;for(const o of H)k+=o.a*Math.cos(o.h*t+o.f);c.lineTo(x+Math.cos(t)*q*k,y+Math.sin(t)*q*k)}c.closePath()};
-  c.globalAlpha=1;c.fillStyle=col;contour(hx,hy,Rr);c.fill();
-  c.strokeStyle=SKIN;c.lineWidth=Math.max(1,r*.0026);
+  c.globalAlpha=1;const sg=c.createRadialGradient(p[NR-1].x,p[NR-1].y,0,hx,hy,Rr*1.15);sg.addColorStop(0,'#f4fcff');sg.addColorStop(.5,'#a5dbe6');sg.addColorStop(1,'#7a78cf');c.fillStyle=sg;contour(hx,hy,Rr);c.shadowColor='rgba(150,225,235,.55)';c.shadowBlur=Rr*.55*DPR;c.fill();c.shadowBlur=0;
+  const rg=c.createLinearGradient(hx-Rr,hy-Rr,hx+Rr,hy+Rr);rg.addColorStop(0,'#0d4450');rg.addColorStop(1,'#2a2470');c.strokeStyle=rg;c.lineWidth=Math.max(1,r*.0026);
   for(let k=1;k<NR;k++){c.globalAlpha=.3+.6*k/NR;contour(p[k].x,p[k].y,Rr*(1-k/NR));c.stroke()}
   c.globalAlpha=1}}}
 function genomeFrom(log){const g=[],n=Math.floor(log.length/NB)||1;let m=0;
@@ -153,7 +157,7 @@ function camDouble(d,t){
   cam.shown=out}
 function halftone(f,x,y,w,h,col){
   if(!f)return;const s=Math.max(w/CW,h/CH),ox=x+(w-CW*s)/2,oy=y+(h-CH*s)/2;c.save();c.beginPath();c.rect(x,y,w,h);c.clip();c.fillStyle=col;c.globalAlpha=1;c.beginPath();
-  const rg=Math.max(30,cam.hi-cam.lo),k=(i,j)=>(1-clamp((f[j*CW+i]-cam.lo)/rg))*s*.47;
+  const rg=Math.max(30,cam.hi-cam.lo),k=(i,j)=>clamp((f[j*CW+i]-cam.lo)/rg)*s*.44;
   for(let j=0;j<CH;j++){const py=oy+(j+.5)*s;c.moveTo(ox,py);
     for(let i=0;i<CW;i++)c.lineTo(ox+(i+.5)*s,py-k(i,j));
     for(let i=CW-1;i>=0;i--)c.lineTo(ox+(i+.5)*s,py+k(i,j))}
@@ -192,7 +196,7 @@ function choose(k){
   $('rText').textContent=k==='pattern'?'This form never had your outline. Nearly everything it did was recalled from moments when you moved the way you were moving then.'
     :k==='surface'?'It kept your outline the whole time. Its pauses, turns and timing had been leaving you since the screen divided.'
     :'You gave neither one the name. For '+Math.round(S.wait)+' seconds the only thing joining you to them was your looking.';
-  const rows=[['You',mine,'currentColor',''],['The form',f,'currentColor',pct(mf)],['The double',d,k==='surface'||(k==='none'&&portrait)?'#c02a4a':'#ffb0a6',pct(md)]];
+  const rows=[['You',mine,'currentColor',''],['The form',f,'currentColor',pct(mf)],['The double',d,'#d6a2ff',pct(md)]];
   const box=$('traces');box.textContent='';
   for(const[n,l,col,p]of rows){
     const lab=document.createElement('div');lab.textContent=n+(p?' ':'');if(p){lab.appendChild(document.createElement('br'));lab.append(p)}
@@ -231,13 +235,13 @@ let level=0,still=99;function drift(){return SHOW?level:S.phase==='split'?Math.p
 /* ---- Draw ---- */
 const ghost=Body();
 function drawDemo(){
-  if(SHOW==='shapes'){c.fillStyle=INK;c.fillRect(0,0,W,H);const cols=W<640?2:3,rows=6/cols,w=W/cols,h=H/rows,t=form.t;
+  if(SHOW==='shapes'){midnight(0,0,W,H);const cols=W<640?2:3,rows=6/cols,w=W/cols,h=H/rows,t=form.t;
     for(let k=0;k<6;k++){form.t=k*MORPH;form.draw((k%cols+.5)*w,(Math.floor(k/cols)+.5)*h,Math.min(w,h)*.92,SKIN,1)}form.t=t;return}
-  const r=Math.min(W*.5,H*.62)*(W<640?1.15:1),g=r*STONE*1.2,w=W/2-2*g;c.fillStyle=SKIN;c.fillRect(0,0,W,H);
+  const r=Math.min(W*.5,H*.62)*(W<640?1.15:1),g=r*STONE*1.2,w=W/2-2*g;mist(0,0,W,H);
   c.fillStyle=INK;c.globalAlpha=.2;c.fillRect(W/2,0,1,H);c.globalAlpha=1;
   ghost.draw(g+sm.x*w,g+sm.y*(H-2*g),r,genome,INK);body.draw(W/2+g+dbl.x*w,g+dbl.y*(H-2*g),r,genome,INK)}
 function draw(){
-  c.setTransform(DPR,0,0,DPR,0,0);c.globalAlpha=1;c.fillStyle=SKIN;c.fillRect(0,0,W,H);
+  c.setTransform(DPR,0,0,DPR,0,0);c.globalAlpha=1;mist(0,0,W,H);
   if(SHOW==='shapes'||SHOW==='double')return drawDemo();
   const s=S.split,A=portrait?{x:0,y:0,w:W,h:H*s}:{x:0,y:0,w:W*s,h:H},B=portrait?{x:0,y:H*s,w:W,h:H*(1-s)}:{x:W*s,y:0,w:W*(1-s),h:H};
   const r=Math.min(portrait?W*.95:W*.5,portrait?H*.5:H)*.9,end=S.phase==='end';
@@ -249,7 +253,7 @@ function draw(){
       c.save();const br=(S.phase==='intro'?r*(portrait?.4:.8):end&&portrait?r*.6:r)*(portrait?1.1:1),g=S.phase==='learn'?0:Math.min(br*STONE*1.2,R0.w/2,R0.h/2);body.draw(R0.x+g+p.x*(R0.w-2*g),R0.y+g+p.y*(R0.h-2*g),br,genome,INK);c.restore()}
     if(end&&S.choice==='none'&&portrait||end&&S.mode==='camera'&&S.choice==='surface'){c.globalAlpha=.82;c.fillStyle=SKIN;c.fillRect(B.x,B.y,S.mode==='camera'&&!portrait?W*.56:B.w,B.h)}
     c.restore()}
-  if(A.w>2&&A.h>2){c.save();c.beginPath();c.rect(A.x,A.y,A.w,A.h);c.clip();c.globalAlpha=1;c.fillStyle=INK;c.fillRect(A.x,A.y,A.w,A.h);
+  if(A.w>2&&A.h>2){c.save();c.beginPath();c.rect(A.x,A.y,A.w,A.h);c.clip();midnight(A.x,A.y,A.w,A.h);
     let cx=A.x+A.w/2,cy=A.y+A.h/2,al=1;
     if(S.phase==='intro'||S.phase==='ask')cy-=A.h*.1;
     if(end&&S.choice==='pattern'){if(portrait)cy=H*.27;else cx=W*.75}
