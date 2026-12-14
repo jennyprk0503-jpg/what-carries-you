@@ -4,40 +4,39 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>What Carries You: the piece</title>
-<meta name="description" content="Move with a cursor or camera, then decide which side is you.">
+<meta name="description" content="Wave at your reflection, hold still, then decide which one is you.">
 <meta property="og:title" content="What Carries You: the piece">
-<meta property="og:description" content="Move with a cursor or camera, then decide which side is you.">
+<meta property="og:description" content="Wave at your reflection, hold still, then decide which one is you.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,300..700&display=swap">
-<link rel="stylesheet" href="piece.css?v=2">
+<link rel="stylesheet" href="piece.css?v=3">
 </head>
 <body>
-<canvas id="stage" aria-label="Two moving figures that respond to your movement"></canvas>
+<canvas id="stage" role="img" aria-label="A field of grass that remembers your wave, beside your reflection"></canvas>
 
 <section id="intro">
- <div class="half a low"><h1>What carries you</h1><a class="small" href="index.html">About this work</a></div>
- <div class="half b low">
-  <p>One side will hold your movement in a form you don’t recognize. The other will hold your outline. It takes about ninety seconds.</p>
-  <div class="row"><button id="goCursor">Begin with cursor</button><button id="goCam">Begin with camera</button></div>
-  <p class="small" id="note" role="status">Camera images stay on this device and are never saved. The figures are moving on their own until you begin.</p>
+ <div class="half a"><h1>What carries you</h1><p class="small" id="whose"></p></div>
+ <div class="half b">
+  <p>Stand in front of your reflection and wave.</p>
+  <div class="row"><button id="goCam" class="main">Start with camera</button><button id="goCursor" class="quiet">Use my cursor instead</button></div>
+  <p class="small" id="note" role="status">Takes about a minute. Your picture stays on this device and is never saved.</p>
+  <a class="small" href="index.html">About this work</a>
  </div>
 </section>
 
 <p id="prompt" role="status" hidden></p>
 
 <section id="ask" hidden>
- <div class="half a low"><h2>Is this you?</h2><button id="pickA">This is me</button></div>
- <div class="half b low"><h2>Is this you?</h2><button id="pickB">This is me</button></div>
+ <div class="half a"><h2>Which one is you?</h2><button id="pickA">The one that moves like me</button></div>
+ <div class="half b"><h2 aria-hidden="true">&nbsp;</h2><button id="pickB">The one that looks like me</button></div>
 </section>
 
 <section id="result" hidden>
  <h2 id="rTitle"></h2><p id="rText"></p>
- <div class="trace" id="traces"></div>
- <p class="small" id="rNote"></p>
- <div class="row"><button id="again">Go again</button><button class="quiet" id="forget">Forget every past mover</button></div>
+ <div class="row"><button id="again">Start again</button></div>
+ <p class="small"><span id="rNote"></span> <button class="quiet" id="forget">Forget it</button></p>
 </section>
-<div id="inside" hidden></div>
-<script src="piece.js?v=2"></script>
+<script src="piece.js?v=3"></script>
 </body>
 </html>

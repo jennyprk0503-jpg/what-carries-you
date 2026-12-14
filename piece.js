@@ -1,282 +1,225 @@
 (()=>{
-const SHOW=new URLSearchParams(location.search).get('show');
+const SHOW=new URLSearchParams(location.search).get('show');       // hero | grass | mirror: live demos on the home page
 if(SHOW)document.documentElement.classList.add('demo');
-const $=id=>document.getElementById(id), cv=$('stage'), c=cv.getContext('2d');
-const INK='#d8e6f0', SKIN='#0a252e', TAU=Math.PI*2;
-/* Grounds: midnight with a faint indigo core; deep water with a faint light in it */
-const wash=(x,y,w,h,cx,cy,A,B)=>{const g=c.createRadialGradient(x+w*cx,y+h*cy,0,x+w*cx,y+h*cy,Math.hypot(w,h)*.72);g.addColorStop(0,A);g.addColorStop(1,B);c.globalAlpha=1;c.fillStyle=g;c.fillRect(x,y,w,h)};
-const midnight=(x,y,w,h)=>wash(x,y,w,h,.5,.45,'#1d2352','#070a18'),mist=(x,y,w,h)=>wash(x,y,w,h,.5,.35,'#12505a','#03141a');
-const ICE='#9be8ee',VIOLET='#a88cff';
-const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)), lerp=(a,b,t)=>a+(b-a)*t, R=Math.random;
-const ease=t=>t*t*(3-2*t);
+const $=id=>document.getElementById(id),cv=$('stage'),c=cv.getContext('2d');
+const TAU=Math.PI*2,clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),lerp=(a,b,t)=>a+(b-a)*t,R=Math.random;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const ICE='#9be8ee',VIOLET='#a88cff',GROUND='#0a252e';
 
 /* ---- Timing you may want to tune (seconds) ---- */
-const LEARN=20, LEARN_MOVING=7, SPLIT=55, LOOK=25, MORPH=13, STILL=.04, IDLE_RESET=60;
+const T={mirror:5,       // you and your reflection
+  record:5,              // length of the wave it learns
+  learned:7,             // the grass shows you your wave
+  again:8,               // you and the grass wave together
+  hush:1.8,              // everything is still
+  broke:12,              // the reflection moves without you
+  look:30,               // how long it waits for an answer
+  idle:60};              // back to the start when nobody is there
+const MOVE=.007,CALM=.004;   // share of the picture that counts as moving / as still
 
 let W=1,H=1,DPR=1,portrait=false;
 function size(){DPR=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;portrait=H>W||W<=640}
-addEventListener('resize',size);size();
+addEventListener('resize',()=>{size();if(S.phase==='intro')S.split=S.target=portrait?.38:.5});size();
 
-/* ---- A mover: turns positions into the hidden signal (speed, turn) ---- */
-function Mover(){return{x:null,y:null,h:0,log:[],feed(x,y){
-  const ax=W/Math.min(W,H), ay=H/Math.min(W,H);
-  if(this.x===null){this.x=x;this.y=y}
-  const dx=(x-this.x)*ax,dy=(y-this.y)*ay,s=Math.hypot(dx,dy)*60;let w=0;
-  if(s>STILL){const a=Math.atan2(dy,dx);let d=a-this.h;d=Math.atan2(Math.sin(d),Math.cos(d));w=clamp(d*60,-14,14);this.h=a}
-  this.x=x;this.y=y;const q={s:Math.min(s,6),w};this.log.push(q);if(this.log.length>7200)this.log.shift();return q}}}
-
-function signature(log){
-  if(log.length<30)return null;
-  let still=0,beats=0,turn=0,sum=0,moving=0,was=false;
-  for(const q of log){const m=q.s>STILL;if(m){moving++;sum+=q.s;turn+=q.w;if(!was)beats++}else still++;was=m}
-  const sec=log.length/60;
-  return{pace:moving?sum/moving:0,hesitation:still/log.length,rhythm:beats/sec,turn:moving?turn/moving:0,moving:moving/60};
-}
-/* Overlap of two movers' habits: speed, turning and stillness distributions. 1 = same habits. */
-function habits(log){
-  const S=new Array(12).fill(0),T=new Array(9).fill(0);let ts=0;
-  for(const q of log){const b=q.s<=STILL?0:1+clamp(Math.floor((Math.log(q.s)+3.2)/5*11),0,10);S[b]++;
-    if(q.s>STILL){T[clamp(Math.floor((q.w+14)/28*9),0,8)]++;ts++}}
-  return{S:S.map(v=>v/log.length),T:T.map(v=>v/Math.max(1,ts))};
-}
-function match(a,b){if(a.length<60||b.length<60)return null;const p=habits(a),q=habits(b);
-  const o=(u,v)=>u.reduce((s,x,i)=>s+Math.min(x,v[i]),0);return .65*o(p.S,q.S)+.35*o(p.T,q.T)}
-
-/* ---- The field: past movers on this device ---- */
-const KEY='what-carries-you.field';
-function loadField(){try{const f=JSON.parse(localStorage.getItem(KEY)||'[]');return f.map(l=>l.map(([s,w])=>({s,w})))}catch(e){return[]}}
-function saveField(log){try{const f=JSON.parse(localStorage.getItem(KEY)||'[]');
-  f.push(log.slice(-1200).map(q=>[+q.s.toFixed(2),+q.w.toFixed(1)]));localStorage.setItem(KEY,JSON.stringify(f.slice(-8)))}catch(e){}}
-let field=loadField();
-
-/* ---- Recall: the form answers you with an earlier moment when you moved like this ---- */
-function Recall(){return{src:null,i:0,left:0,next(mem,recent){
-  if(!this.src||this.left<=0||this.i>=this.src.length){
-    let best=null,bs=1e9;
-    for(let k=0;k<9;k++){
-      const src=(field.length&&R()<.12)?field[Math.floor(R()*field.length)]:mem;
-      const max=src===mem?src.length-120:src.length-60;if(max<1)continue;
-      const i=Math.floor(R()*max);let m=0;for(let j=0;j<24;j++)m+=src[Math.min(src.length-1,i+j)].s;
-      const d=Math.abs(m/24-recent);if(d<bs){bs=d;best={src,i}}}
-    if(!best)return{s:0,w:0};this.src=best.src;this.i=best.i;this.left=40+R()*60}
-  this.left--;return this.src[this.i++]||{s:0,w:0}}}}
-
-/* ---- Left: one memory, many bodies ---- */
-const NU=40,NV=72;
-/* Smooth line fields: dunes, ripples, curtain, globe, ring, hourglass. Each returns a point and the direction movement pushes it. */
-const ring=(x,y,nx,ny)=>[x,y,nx,ny];
-const SHAPES=[
- (u,v)=>ring((v-.5)*1.02*Math.sqrt(1-Math.pow((u-.5)*1.5,2)),(u-.5)*.62,0,-1),
- (u,v)=>{const a=v*TAU,r=.03+u*.4;return ring(Math.cos(a)*r,Math.sin(a)*r,Math.cos(a)*Math.min(1,u*1.8),Math.sin(a)*Math.min(1,u*1.8))},
- (u,v)=>ring((u-.5)*.86,(v-.5)*.8,1,.15),
- (u,v)=>{const y=(u-.5)*.8,r=Math.sqrt(Math.max(0,.168-y*y)),a=v*TAU;return ring(Math.cos(a)*r,y+Math.sin(a)*r*.28,Math.cos(a),.5*Math.sin(a))},
- (u,v)=>{const a=v*TAU,b=u*Math.PI,x=Math.cos(a)*.42,y=Math.sin(a)*.17,co=Math.cos(b),si=Math.sin(b);return ring(x*co-y*si,x*si+y*co,Math.cos(a+b),Math.sin(a+b))},
- (u,v)=>{const a=u*TAU+(v-.5)*2.1,y=(v-.5)*.8;return ring(Math.cos(a)*.33,y+Math.sin(a)*.09*(v<.5?1:1),Math.cos(a),0)},
-];
-function Form(){return{hist:[],e:0,tw:0,ph:0,t:0,log:[],feed(q){
-  this.e=lerp(this.e,q.s,.1);this.tw=lerp(this.tw,q.s>STILL?q.w:0,.08);this.ph+=(this.tw*.5+this.e*1.6)/60;
-  this.hist.unshift({e:this.e,p:this.ph});if(this.hist.length>110)this.hist.pop();this.log.push(q);if(this.log.length>7200)this.log.shift();this.t+=1/60},
- draw(cx,cy,r,col,alpha){
-  const n=SHAPES.length,f=this.t/MORPH,a=Math.floor(f)%n,b=(a+1)%n,m=ease(clamp((f%1-.62)/.38));
-  c.save();c.translate(cx,cy);const lg=c.createLinearGradient(-r*.4,-r*.4,r*.4,r*.4);lg.addColorStop(0,ICE);lg.addColorStop(.55,'#8ea6f5');lg.addColorStop(1,VIOLET);c.strokeStyle=lg;c.lineJoin=c.lineCap='round';c.lineWidth=Math.max(1,r*.0026);
-  for(let i=0;i<NU;i++){
-    const u=(i+.5)/NU,h=this.hist[Math.min(this.hist.length-1,Math.floor(u*90))]||{e:0,p:0},amp=.062*Math.tanh(h.e*.9);
-    c.beginPath();
-    for(let j=0;j<=NV;j++){
-      const v=j/NV,A=SHAPES[a](u,v),B=SHAPES[b](u,v);
-      const w=amp*(Math.sin(v*TAU*2+u*4+h.p)+.45*Math.sin(v*TAU*3-u*6-h.p*.7));
-      const x=(lerp(A[0],B[0],m)+lerp(A[2],B[2],m)*w)*r,y=(lerp(A[1],B[1],m)+lerp(A[3],B[3],m)*w)*r;
-      j?c.lineTo(x,y):c.moveTo(x,y)}
-    c.globalAlpha=alpha*(.4+.6*Math.sin(Math.PI*u));c.stroke()}
-  c.restore()}}}
-
-/* ---- Right: a smooth stone of nested contours, shaped by your first movements. You and the double share this drawing exactly. ---- */
-const NB=36,NR=15,STONE=.19;
-function Body(){return{p:null,draw(hx,hy,r,genome,col){
-  const Rr=r*STONE;
-  if(!this.p)this.p=Array.from({length:NR},()=>({x:hx,y:hy}));
-  const p=this.p;p[0].x=hx;p[0].y=hy;
-  for(let k=1;k<NR;k++){p[k].x=lerp(p[k].x,p[k-1].x,.5);p[k].y=lerp(p[k].y,p[k-1].y,.5);
-    const dx=p[k].x-hx,dy=p[k].y-hy,d=Math.hypot(dx,dy),mx=Rr*.62*k/NR;if(d>mx){p[k].x=hx+dx/d*mx;p[k].y=hy+dy/d*mx}}
-  const H=[2,3,4].map((h,i)=>{let x=0,y=0;for(let j=0;j<NB;j++){const t=j/NB*TAU*(i+1);x+=genome[j]*Math.cos(t);y+=genome[j]*Math.sin(t)}
-    return{h,a:Math.min(.13,Math.hypot(x,y)/NB*[.9,.6,.4][i]),f:Math.atan2(y,x)}});
-  const contour=(x,y,q)=>{c.beginPath();for(let i=0;i<=96;i++){const t=i/96*TAU;let k=1;for(const o of H)k+=o.a*Math.cos(o.h*t+o.f);c.lineTo(x+Math.cos(t)*q*k,y+Math.sin(t)*q*k)}c.closePath()};
-  c.globalAlpha=1;const sg=c.createRadialGradient(p[NR-1].x,p[NR-1].y,0,hx,hy,Rr*1.15);sg.addColorStop(0,'#f4fcff');sg.addColorStop(.5,'#a5dbe6');sg.addColorStop(1,'#7a78cf');c.fillStyle=sg;contour(hx,hy,Rr);c.shadowColor='rgba(150,225,235,.55)';c.shadowBlur=Rr*.55*DPR;c.fill();c.shadowBlur=0;
-  const rg=c.createLinearGradient(hx-Rr,hy-Rr,hx+Rr,hy+Rr);rg.addColorStop(0,'#0d4450');rg.addColorStop(1,'#2a2470');c.strokeStyle=rg;c.lineWidth=Math.max(1,r*.0026);
-  for(let k=1;k<NR;k++){c.globalAlpha=.3+.6*k/NR;contour(p[k].x,p[k].y,Rr*(1-k/NR));c.stroke()}
-  c.globalAlpha=1}}}
-function genomeFrom(log){const g=[],n=Math.floor(log.length/NB)||1;let m=0;
-  for(let j=0;j<NB;j++){let s=0;for(let k=0;k<n;k++)s+=(log[j*n+k]||{s:0}).s;g.push(s/n);m=Math.max(m,s/n)}
-  return g.map((v,j)=>{const a=g[Math.max(0,j-1)],b=g[Math.min(NB-1,j+1)];return .4+.9*((a+2*v+b)/4)/(m||1)})}
-
-/* ---- The double: starts as you, then keeps your outline and loses your timing ---- */
-function Double(){return{x:.5,y:.5,h:R()*TAU,freeze:0,rot:0,drift:0,reset(x,y){this.x=x;this.y=y;this.freeze=0;this.drift=0;this.rot=0},
- step(hist,drift,still,t){
-  this.drift=drift;const d=drift,lag=Math.min(hist.length-2,Math.floor(d*46));if(lag<0)return;
-  const u=hist[hist.length-1-lag],v=hist[hist.length-2-lag];
-  if(this.freeze>0)this.freeze-=1/60;else if(R()<d*d*.55/60)this.freeze=.3+R()*1.1;
-  this.rot=d*(1.1*Math.sin(t*.23)+.5*Math.sin(t*.61));
-  let dx=u.x-v.x,dy=u.y-v.y;const co=Math.cos(this.rot),si=Math.sin(this.rot);[dx,dy]=[dx*co-dy*si,dx*si+dy*co];
-  const own=clamp(d*1.15-.15),keep=1-own*.85;
-  this.h+=(.55*Math.sin(t*.4)+.5)/60*1.6;
-  const sp=.0032*own*(still?1.5:1);
-  const tx=Math.cos(this.h)*sp+(.5-this.x)*.006*own,ty=Math.sin(this.h)*sp+(.5-this.y)*.006*own;
-  if(this.freeze>0)return;
-  this.x+=dx*keep+tx;this.y+=dy*keep+ty;
-  const pull=d<.001?1:Math.pow(1-d,3)*.5;this.x=lerp(this.x,u.x,pull);this.y=lerp(this.y,u.y,pull);
-  this.x=clamp(this.x,.04,.96);this.y=clamp(this.y,.04,.96)}}}
-
-/* ---- Camera: motion centroid for the signature, time-displaced halftone for the double ---- */
-const CW=84,CH=63,cam={on:false,v:null,frames:[],shown:null,can:document.createElement('canvas'),lo:30,hi:200,x:.5,y:.5,dx:.5,dy:.5,hold:0,last:-1};
-cam.can.width=CW;cam.can.height=CH;const cg=cam.can.getContext('2d',{willReadFrequently:true});
+/* ---- The picture: a camera frame, or a drawn figure whose hand is your cursor ---- */
+const PW=144,PH=108,src=document.createElement('canvas');src.width=PW;src.height=PH;
+const sg=src.getContext('2d',{willReadFrequently:true});
+const cam={on:false,v:null};
 async function startCam(){
   const md=navigator.mediaDevices;if(!md||!md.getUserMedia)throw new Error('none');
-  const st=await md.getUserMedia({video:{width:640,height:480,facingMode:'user'},audio:false});
-  cam.v=document.createElement('video');cam.v.muted=true;cam.v.playsInline=true;cam.v.srcObject=st;await cam.v.play();cam.on=true;cam.frames=[]}
-function stopCam(){if(cam.v&&cam.v.srcObject)cam.v.srcObject.getTracks().forEach(t=>t.stop());cam.on=false;cam.frames=[];cam.shown=null}
-function centroid(a,b,px,py){let m=0,sx=0,sy=0;for(let i=0;i<a.length;i++){const d=Math.abs(a[i]-b[i]);if(d>16){m+=d;sx+=d*(i%CW);sy+=d*Math.floor(i/CW)}}
-  if(m<1400)return[px,py];return[lerp(px,sx/m/CW,.22),lerp(py,sy/m/CH,.22)]}
-function camGrab(){
-  if(!cam.on||cam.v.readyState<2)return;
-  cg.save();cg.translate(CW,0);cg.scale(-1,1);cg.drawImage(cam.v,0,0,CW,CH);cg.restore();
-  const d=cg.getImageData(0,0,CW,CH).data,f=new Uint8Array(CW*CH);let lo=255,hi=0;
-  for(let i=0;i<f.length;i++){const l=d[i*4]*.3+d[i*4+1]*.59+d[i*4+2]*.11;f[i]=l;if(l<lo)lo=l;if(l>hi)hi=l}
-  cam.lo=lerp(cam.lo,lo,.05);cam.hi=lerp(cam.hi,hi,.05);
-  const pv=cam.frames[cam.frames.length-1];if(pv)[cam.x,cam.y]=centroid(f,pv,cam.x,cam.y);
-  cam.frames.push(f);if(cam.frames.length>170)cam.frames.shift()}
-function camDouble(d,t){
-  const n=cam.frames.length;if(!n)return;
-  if(cam.hold>0)cam.hold--;else if(R()<d*d*.5/30)cam.hold=10+Math.floor(R()*30);
-  if(cam.hold>0&&d>.1&&cam.shown)return;
-  const out=new Uint8Array(CW*CH);
-  for(let y=0;y<CH;y++)for(let x=0;x<CW;x++){
-    const wob=.5+.5*Math.sin(y*.11+x*.05*Math.sin(t*.2)+t*.5),lag=Math.floor(d*d*(40+80*(.5+.5*Math.sin(t*.35))+6*wob));
-    out[y*CW+x]=cam.frames[Math.max(0,n-1-lag)][y*CW+x]}
-  if(cam.shown)[cam.dx,cam.dy]=centroid(out,cam.shown,cam.dx,cam.dy);
-  cam.shown=out}
-function halftone(f,x,y,w,h,col){
-  if(!f)return;const s=Math.max(w/CW,h/CH),ox=x+(w-CW*s)/2,oy=y+(h-CH*s)/2;c.save();c.beginPath();c.rect(x,y,w,h);c.clip();c.fillStyle=col;c.globalAlpha=1;c.beginPath();
-  const rg=Math.max(30,cam.hi-cam.lo),k=(i,j)=>clamp((f[j*CW+i]-cam.lo)/rg)*s*.44;
-  for(let j=0;j<CH;j++){const py=oy+(j+.5)*s;c.moveTo(ox,py);
-    for(let i=0;i<CW;i++)c.lineTo(ox+(i+.5)*s,py-k(i,j));
-    for(let i=CW-1;i>=0;i--)c.lineTo(ox+(i+.5)*s,py+k(i,j))}
+  const st=await md.getUserMedia({video:{width:{ideal:640},height:{ideal:480},facingMode:'user'},audio:false});
+  cam.v=document.createElement('video');cam.v.muted=true;cam.v.playsInline=true;cam.v.srcObject=st;await cam.v.play();cam.on=true}
+function stopCam(){if(cam.v&&cam.v.srcObject)cam.v.srcObject.getTracks().forEach(t=>t.stop());cam.on=false;cam.v=null}
+const hand={x:.5,y:.5};                       // where the figure's hand is, 0..1 of the screen
+function drawFigure(h){
+  const hx=PW*clamp(.5+(h.x-.5)*.62,.12,.88),hy=PH*clamp(.1+h.y*.62,.08,.8),lean=(h.x-.5)*3,side=1;
+  sg.fillStyle='#161616';sg.fillRect(0,0,PW,PH);
+  const body=sg.createLinearGradient(0,20,0,PH);body.addColorStop(0,'#e8e8e8');body.addColorStop(1,'#8a8a8a');
+  sg.fillStyle=sg.strokeStyle=body;sg.lineCap=sg.lineJoin='round';
+  sg.beginPath();sg.ellipse(72+lean,40,12,15.5,0,0,TAU);sg.fill();
+  sg.fillRect(67+lean*.8,50,10,14);
+  sg.beginPath();sg.moveTo(44,PH);sg.bezierCurveTo(42,72,50,64,66+lean*.6,62);sg.lineTo(78+lean*.6,62);sg.bezierCurveTo(94,64,102,72,100,PH);sg.closePath();sg.fill();
+  // the waving arm: shoulder, elbow, hand
+  const s=hx>=72?1:-1,sx=72+s*22,sy=72,dx=hx-sx,dy=hy-sy,d=Math.max(1,Math.hypot(dx,dy)),L=24,q=Math.sqrt(Math.max(0,L*L-d*d/4));
+  const ex=(sx+hx)/2+s*Math.abs(dy)/d*q,ey=(sy+hy)/2+Math.abs(dx)/d*q*.7;
+  sg.strokeStyle='#cfcfcf';sg.lineWidth=9;sg.beginPath();sg.moveTo(sx,sy);sg.quadraticCurveTo(ex,ey,hx,hy);sg.stroke();
+  sg.fillStyle='#fff';sg.beginPath();sg.ellipse(hx,hy-2,6,7.5,0,0,TAU);sg.fill()}
+function readPicture(h){
+  if(cam.on&&!SHOW){if(cam.v.readyState>=2){const vw=cam.v.videoWidth||640,vh=cam.v.videoHeight||480,k=Math.max(PW/vw,PH/vh);
+      sg.save();sg.translate(PW,0);sg.scale(-1,1);sg.drawImage(cam.v,(PW-vw*k)/2,(PH-vh*k)/2,vw*k,vh*k);sg.restore()}}
+  else drawFigure(h);
+  const d=sg.getImageData(0,0,PW,PH).data,f=new Uint8Array(PW*PH);
+  for(let i=0;i<f.length;i++)f[i]=d[i*4]*.3+d[i*4+1]*.59+d[i*4+2]*.11;return f}
+
+/* ---- What moved, how much, and which way ---- */
+const GW=48,GH=36,COLS=12;
+function Watcher(){return{g:null,x:.5,y:.5,s:0,v:new Float32Array(COLS),m:0,see(f){
+  const g=new Float32Array(GW*GH);
+  for(let y=0;y<GH;y++)for(let x=0;x<GW;x++){let s=0;for(let j=0;j<3;j++)for(let i=0;i<3;i++)s+=f[(y*3+j)*PW+x*3+i];g[y*GW+x]=s/9}
+  const p=this.g;this.g=g;const out={m:0,s:0,x:this.x,y:this.y,v:new Float32Array(COLS)};if(!p)return out;
+  let mean=0;for(let i=0;i<g.length;i++)mean+=g[i]-p[i];mean/=g.length;                     // ignore the camera changing exposure
+  let n=0,cx=0,cy=0,A=0,B=0;const a=new Float32Array(COLS),b=new Float32Array(COLS);
+  for(let y=1;y<GH-1;y++)for(let x=1;x<GW-1;x++){const i=y*GW+x,t=g[i]-p[i]-mean;if(Math.abs(t)<8)continue;
+    const ix=(g[i+1]-g[i-1]+p[i+1]-p[i-1])/4,k=Math.floor(x/GW*COLS);n++;cx+=x;cy+=y;a[k]-=t*ix;b[k]+=ix*ix;A-=t*ix;B+=ix*ix}
+  out.m=n/(GW*GH);
+  if(n>4){this.x=lerp(this.x,cx/n/GW,.45);this.y=lerp(this.y,cy/n/GH,.45)}
+  this.s=lerp(this.s,n>4?clamp(A/(B+300),-2,2):0,.55);
+  for(let k=0;k<COLS;k++){this.v[k]=lerp(this.v[k],n>4?clamp(a[k]/(b[k]+300),-2,2):0,.5);out.v[k]=this.v[k]}
+  out.s=this.s;out.x=this.x;out.y=this.y;return out}}}
+/* Even out a big wave and a small one, so each person's wave is equally strong in the grass */
+function normalise(sig){const a=sig.map(q=>Math.abs(q.s)).sort((x,y)=>x-y),k=1/Math.max(.08,a[Math.floor(a.length*.85)]||1);
+  return sig.map(q=>({m:q.m,s:clamp(q.s*k,-1.6,1.6),x:q.x,y:q.y,v:Array.from(q.v,z=>clamp(z*k,-1.6,1.6))}))}
+function trim(sig){let a=0,b=sig.length;while(a<b-20&&sig[a].m<CALM)a++;while(b>a+20&&sig[b-1].m<CALM)b--;return sig.slice(a,b)}
+
+/* ---- The grass ---- */
+const LAYERS=[{n:110,h:.66,w:2,a:.3},{n:100,h:.54,w:3,a:.5},{n:86,h:.4,w:4.2,a:.85}];
+const rnd=(()=>{let s=7;return()=>(s=(s*16807)%2147483647)/2147483647})();
+const blades=LAYERS.flatMap((l,d)=>Array.from({length:l.n},(_,i)=>({d,u:(i+.1+.8*rnd())/l.n,h:l.h*(.8+.26*rnd()),lean:(rnd()-.5)*.16,k:52+rnd()*34,a:0,o:0})));
+const wind={s:0,v:new Float32Array(COLS)};
+function blow(q){wind.s=q?q.s:0;for(let k=0;k<COLS;k++)wind.v[k]=q?q.v[k]:0}
+function growStep(){for(const b of blades){const z=b.u*COLS-.5,i=clamp(Math.floor(z),0,COLS-1),j=Math.min(COLS-1,i+1),v=lerp(wind.v[i],wind.v[j],clamp(z-i));
+  const to=.82*Math.tanh(.95*wind.s+.45*v);b.o+=((to-b.a)*b.k-b.o*7.5)/60;b.a+=b.o/60}}
+function drawGrass(x,y,w,h,tall=1e9){const alpha=1;
+  c.save();c.beginPath();c.rect(x,y,w,h);c.clip();
+  const g=c.createRadialGradient(x+w*.5,y+h*.6,0,x+w*.5,y+h*.6,Math.hypot(w,h)*.72);g.addColorStop(0,'#1d2352');g.addColorStop(1,'#070a18');c.fillStyle=g;c.fillRect(x,y,w,h);
+  const Hh=Math.min(h,w*1.15,Math.max(h*.25,tall)/.72);c.lineCap='round';
+  LAYERS.forEach((l,d)=>{const s=c.createLinearGradient(0,y+h,0,y+h-Hh*l.h);s.addColorStop(0,'rgba(38,40,104,.5)');s.addColorStop(.45,'#6f6fd6');s.addColorStop(1,d===2?'#c4f3f4':ICE);
+    c.strokeStyle=s;c.globalAlpha=l.a*alpha;c.lineWidth=l.w*Math.max(.75,Math.min(1.5,w/640));c.beginPath();
+    for(const b of blades){if(b.d!==d)continue;const L=Hh*b.h,bx=x+w*(-.04+1.08*b.u),by=y+h+6,t=b.a+b.lean;
+      c.moveTo(bx,by);c.quadraticCurveTo(bx+L*.12*Math.sin(t*.5),by-L*.55,bx+L*Math.sin(t)*.82,by-L*(.35+.65*Math.cos(t)))}
+    c.stroke()});c.restore()}
+
+/* ---- The reflection, drawn as lines of light ---- */
+const expo={lo:20,hi:220};
+function meter(f){let lo=255,hi=0;for(let i=0;i<f.length;i+=7){if(f[i]<lo)lo=f[i];if(f[i]>hi)hi=f[i]}expo.lo=lerp(expo.lo,lo,.06);expo.hi=lerp(expo.hi,hi,.06)}
+function drawWater(x,y,w,h){const g=c.createRadialGradient(x+w*.5,y+h*.4,0,x+w*.5,y+h*.4,Math.hypot(w,h)*.72);g.addColorStop(0,'#12505a');g.addColorStop(1,'#03141a');c.globalAlpha=1;c.fillStyle=g;c.fillRect(x,y,w,h)}
+let focus=.5,aim=.5;                       // slides the crop so your waving hand stays in the mirror
+function drawPicture(f,x,y,w,h,alpha=1){
+  if(!f)return;const s=Math.max(w/PW,h/PH),ox=x+clamp(w/2-PW*s*focus,w-PW*s,0),oy=y+(h-PH*s)*.35,rg=Math.max(40,expo.hi-expo.lo);
+  const k=i=>{const v=clamp((f[i]-expo.lo)/rg);return v*v*(1.6-.6*v)*s*.45};
+  c.save();c.beginPath();c.rect(x,y,w,h);c.clip();
+  const g=c.createLinearGradient(x,y,x+w,y+h);g.addColorStop(0,'#eefcff');g.addColorStop(.55,'#b9e6ee');g.addColorStop(1,'#a3a0ee');c.fillStyle=g;c.globalAlpha=alpha;c.beginPath();
+  const a=Math.max(0,Math.floor((x-ox)/s)-1),b=Math.min(PW,Math.ceil((x+w-ox)/s)+1);
+  for(let j=0;j<PH;j++){const py=oy+(j+.5)*s;if(py<y-s||py>y+h+s)continue;c.moveTo(ox+(a+.5)*s,py);
+    for(let i=a;i<b;i++)c.lineTo(ox+(i+.5)*s,py-k(j*PW+i));for(let i=b-1;i>=a;i--)c.lineTo(ox+(i+.5)*s,py+k(j*PW+i))}
   c.fill();c.restore()}
 
-/* ---- State ---- */
-const S={phase:'intro',t:0,clock:0,mode:'cursor',split:.5,target:.5,idle:0,choice:null,asked:0,wait:0};
-let me,form,recall,dbl,dblM,body,genome,hist,mem,raw={x:.5,y:.5},sm={x:.5,y:.5},recent=0,marks={};
-function fresh(){me=Mover();form=Form();recall=Recall();dbl=Double();dblM=Mover();body=Body();genome=Array(NB).fill(.6);hist=[];mem=me.log;recent=0;sm={...raw}}
-function auto(t){t*=.6;const b=Math.floor(t/1.7)+ease(clamp((t/1.7%1)*1.45));return{x:.5+.27*Math.sin(b*1.9)+.06*Math.sin(b*5),y:.42+.2*Math.cos(b*2.6)}}
-fresh();
-/* placeholder movement so the opening frame is alive */
-for(let i=0;i<700;i++){const p=auto(i/60);me.feed(p.x,p.y)}
-const demoMem=me.log.slice();genome=genomeFrom(demoMem);for(let i=0;i<110;i++)form.feed(recall.next(demoMem,.4));
-form.t=0;
-function show(id,on){$(id).hidden=!on}
-function say(s){const p=$('prompt');if(s){p.textContent=s;p.hidden=false;p.style.opacity=1}else p.style.opacity=0}
-function go(ph){S.phase=ph;S.t=0;document.body.classList.toggle('live',ph==='learn'||ph==='split');
-  show('intro',ph==='intro');show('ask',ph==='ask');show('result',ph==='end');
-  if(ph==='learn'){S.target=0;fresh();say(S.mode==='camera'?'Move in front of the camera. Stop when you want to stop.':'Move. Stop when you want to stop.');$('prompt').style.color=INK}
-  if(ph==='split'){S.target=.5;say('');dbl.reset(sm.x,sm.y);mem=me.log.slice();marks.user=me.log.length;form.t=0}
-  if(ph==='ask'){say('');S.asked=S.clock}
-  if(ph==='intro'){say('');S.target=.5;stopCam();S.mode='cursor';fresh();genome=genomeFrom(demoMem)}
-}
-async function begin(mode){
-  if(mode==='camera'){try{await startCam()}catch(e){
-    $('note').textContent=e&&e.message!=='none'&&e.name==='NotFoundError'?'No camera was found. Connect one, or begin with the cursor.'
-      :'The camera is blocked. Allow it in your browser’s site settings and try again, or begin with the cursor.';return}}
-  S.mode=mode;go('learn')}
-function choose(k){
-  if(S.phase!=='ask')return;S.choice=k;S.wait=S.clock-S.asked;
-  const mine=me.log.slice(-1500),f=form.log.slice(-1500),d=dblM.log.slice(-1500);
-  const mf=match(mine,f),md=match(mine,d),pct=v=>v==null?'too little movement':Math.round(v*100)+'% of your habits';
-  S.target=k==='pattern'?1:k==='surface'?0:.5;
-  $('rTitle').textContent=k==='pattern'?'You chose the pattern':k==='surface'?'You chose the surface':'You kept looking';
-  $('rText').textContent=k==='pattern'?'This form never had your outline. Nearly everything it did was recalled from moments when you moved the way you were moving then.'
-    :k==='surface'?'It kept your outline the whole time. Its pauses, turns and timing had been leaving you since the screen divided.'
-    :'You gave neither one the name. For '+Math.round(S.wait)+' seconds the only thing joining you to them was your looking.';
-  const rows=[['You',mine,'currentColor',''],['The form',f,'currentColor',pct(mf)],['The double',d,'#d6a2ff',pct(md)]];
-  const box=$('traces');box.textContent='';
-  for(const[n,l,col,p]of rows){
-    const lab=document.createElement('div');lab.textContent=n+(p?' ':'');if(p){lab.appendChild(document.createElement('br'));lab.append(p)}
-    const v=l.slice(-720),pts=v.filter((_,i)=>i%3===0).map((q,i)=>(i*300/240).toFixed(1)+','+(37-Math.tanh(q.s*.9)*34).toFixed(1)).join(' ');
-    const ns='http://www.w3.org/2000/svg',sv=document.createElementNS(ns,'svg'),pl=document.createElementNS(ns,'polyline');
-    sv.setAttribute('viewBox','0 0 300 38');sv.setAttribute('preserveAspectRatio','none');sv.setAttribute('role','img');sv.setAttribute('aria-label',n+', speed over the last 12 seconds');
-    pl.setAttribute('points',pts);pl.setAttribute('fill','none');pl.setAttribute('stroke',col);pl.setAttribute('stroke-width','1.5');pl.setAttribute('vector-effect','non-scaling-stroke');
-    sv.appendChild(pl);box.append(lab,sv)}
-  saveField(me.log);field=loadField();
-  $('rNote').textContent='Speed over the last 12 seconds. '+(k==='none'?'':'You took '+S.wait.toFixed(1)+' seconds to answer. ')+(field.length===1?'One mover is':field.length+' movers are')+' now held here for the next form to remember.';
-  $('result').className=k==='pattern'||(k==='none'&&!portrait)?'light':'dark';
-  go('end')}
+/* Plays your own recorded picture back, joining wherever it looks most like you do now */
+function Replay(frames){return{i:0,from:null,fade:0,join(now){
+    let best=1e12;for(let k=0;k<frames.length-20;k+=3){let e=0;const f=frames[k];for(let i=0;i<f.length;i+=37)e+=Math.abs(f[i]-now[i]);if(e<best){best=e;this.i=k}}this.from=now;this.fade=0},
+  next(){this.i++;if(this.i>=frames.length)this.join(frames[frames.length-1]);const f=frames[this.i];if(this.fade>=1||!this.from)return f;
+    this.fade+=1/20;const t=clamp(this.fade),o=new Uint8Array(f.length);for(let i=0;i<o.length;i++)o[i]=lerp(this.from[i],f[i],t);return o}}}
 
-/* ---- One 60 Hz step ---- */
-function step(){
-  S.clock+=1/60;S.t+=1/60;
-  if(SHOW&&SHOW!=='hero'){still+=1/60;const p=still<3?raw:auto(S.clock);sm={x:lerp(sm.x,p.x,still<3?.6:.06),y:lerp(sm.y,p.y,still<3?.6:.06)}}
-  else if(S.phase==='intro'){const p=auto(S.clock);sm=p}
-  else if(S.mode==='camera'){if(Math.floor(S.clock*30)!==cam.last){cam.last=Math.floor(S.clock*30);camGrab();if(S.phase!=='learn')camDouble(drift(),S.clock)}sm={x:lerp(sm.x,cam.x,.4),y:lerp(sm.y,cam.y,.4)}}
-  else sm={x:lerp(sm.x,raw.x,.6),y:lerp(sm.y,raw.y,.6)};
-  const q=me.feed(sm.x,sm.y);hist.push({...sm});if(hist.length>120)hist.shift();
-  recent=lerp(recent,q.s,.06);S.idle=q.s>STILL?0:S.idle+1/60;
-  if(S.phase==='learn'){if(me.log.length%12===0){const g=genomeFrom(me.log);genome=genome.map((v,i)=>lerp(v,g[i],.25))}
-    const s=signature(me.log);
-    if(S.t>9&&s&&s.moving<1.5&&S.t%9<.02)say('It needs something to remember.');else if(S.t>7&&s&&s.moving>1.5)say('');
-    if(S.t>LEARN&&s&&s.moving>LEARN_MOVING)go('split');else if(S.idle>90)go('intro');return}
-  const m=S.phase==='intro'?demoMem:mem;
-  if(S.phase==='split'&&S.t%2<1/60)mem=me.log.slice();
-  form.feed(recall.next(m,recent));
-  if(SHOW==='double')dbl.step(hist,level,S.idle>.3,S.clock);else if(S.phase==='intro'){dbl.x=sm.x;dbl.y=sm.y}else if(S.mode==='cursor'){dbl.step(hist,drift(),S.idle>.3,S.clock);dblM.feed(dbl.x,dbl.y)}else{marks.sx=lerp(marks.sx??.5,cam.dx,.4);marks.sy=lerp(marks.sy??.5,cam.dy,.4);dblM.feed(marks.sx,marks.sy)}
-  if(S.phase==='split'&&S.t>SPLIT)go('ask');
-  if(S.phase==='ask'&&S.t>LOOK)choose('none');
-  if(S.phase==='end'&&S.idle>IDLE_RESET)go('intro')}
-let level=0,still=99;function drift(){return SHOW?level:S.phase==='split'?Math.pow(clamp((S.t-8)/(SPLIT-8)),1.3):S.phase==='ask'||S.phase==='end'?1:0}
+/* ---- The last person's wave stays in the grass (movement only, in this browser) ---- */
+const KEY='what-carries-you.wave';
+function loadWave(){try{const w=JSON.parse(localStorage.getItem(KEY));return Array.isArray(w)&&w.length>20?w.map(([s,x,y,...v])=>({m:1,s,x,y,v})):null}catch(e){return null}}
+function saveWave(sig){const r=z=>+z.toFixed(2);try{localStorage.setItem(KEY,JSON.stringify(sig.map(q=>[r(q.s),r(q.x),r(q.y),...q.v.map(r)])))}catch(e){}}
+
+/* a stand-in wave, so the page is alive before anyone moves */
+const standIn=t=>{const k=t%5,on=clamp(k/.7)*clamp((4.1-k)/.7);return{x:.8+.13*Math.sin(t*6.2)*on,y:lerp(.85,.2,on*on*(3-2*on))}};
+const demo={frames:[],sig:[]};
+{const w=Watcher();for(let i=0;i<150;i++){const f=readPicture(standIn(i/30));demo.frames.push(f);demo.sig.push(w.see(f))}demo.sig=normalise(demo.sig);for(const f of demo.frames.slice(0,60))meter(f)}
+
+/* ---- State ---- */
+const S={phase:'intro',t:0,clock:0,tick:0,mode:'cursor',split:portrait?.38:.5,target:portrait?.38:.5,idle:0,calm:0,moved:0,choice:null};
+let watch=Watcher(),live=null,shown=demo.frames[40],now=demo.frames[40],hist=[],rec=null,play=null,gi=0,old=loadWave(),touched=false,still=99;
+const pointer={x:.5,y:.6};
+function show(id,on){$(id).hidden=!on}
+function say(s,side){const p=$('prompt');if(!s){p.hidden=true;return}p.hidden=false;p.className=side||'';if(p.textContent!==s){p.textContent=s;p.style.animation='none';void p.offsetWidth;p.style.animation=''}}
+const isCam=()=>S.mode==='camera';
+function go(ph){S.phase=ph;S.t=0;S.moved=0;S.calm=0;
+  document.body.classList.toggle('live',!['intro','ask','end'].includes(ph));
+  show('intro',ph==='intro');show('ask',ph==='ask');show('result',ph==='end');
+  if(ph==='intro'){stopCam();S.mode='cursor';S.target=portrait?.38:.5;say('');watch=Watcher();hist=[];rec=play=null;gi=0;old=loadWave();expo.lo=20;expo.hi=220;whose()}
+  if(ph==='mirror'||ph==='intro')aim=.5;
+  if(ph==='mirror'){S.target=0;watch=Watcher();hist=[];rec=play=null;blow(null);say(isCam()?'This is your reflection.':TOUCH?'This is you. Your finger moves its hand.':'This is you. The cursor is your hand.')}
+  if(ph==='wave'){rec={frames:[],sig:[],on:false};say(isCam()?'Wave at yourself.':'Move your hand. Wave.')}
+  if(ph==='learned'){S.target=.5;gi=0;say('The grass learned your wave.','left')}
+  if(ph==='again'){say('Now wave together.')}
+  if(ph==='still'){say('Hold still.')}
+  if(ph==='hush'){say('')}
+  if(ph==='broke'){play=Replay(rec.frames);play.join(shown)}
+  if(ph==='ask'){say('')}
+}
+function whose(){$('whose').textContent=old?'The grass is moving the way the last person waved.':'The grass is waiting for a wave to remember.'}
+async function begin(mode){
+  if(mode==='camera'){$('note').textContent='Waiting for the camera…';try{await startCam()}catch(e){
+    $('note').textContent=e&&e.name==='NotFoundError'?'No camera was found. You can still play without one.':'The camera is blocked. Allow it in your browser’s site settings and try again, or play without it.';return}
+    $('note').textContent=NOTE}
+  S.mode=mode;go('mirror')}
+const NOTE=$('note').textContent,TOUCH=matchMedia('(pointer: coarse)').matches;if(TOUCH)$('goCursor').textContent='Use touch instead';
+function choose(k){if(S.phase!=='ask')return;S.choice=k;S.target=k==='pattern'?1:k==='surface'?0:.5;
+  $('rTitle').textContent=k==='pattern'?'You chose the one that moves like you.':k==='surface'?'You chose the one that looks like you.':'You didn’t choose.';
+  $('rText').textContent=k==='pattern'?'It has never had your face. When you stop, it stops.':k==='surface'?'It stopped following you. It is still waving.':'One has your movement. One has your face. You kept looking for yourself in both.';
+  saveWave(rec.sig);$('rNote').textContent='Your wave stays in this grass for the next person.';
+  $('result').className=k==='surface'?'b':'a';go('end')}
+
+/* Recall: the grass never copies you live. While you move, it goes through the wave it remembers. */
+function recall(sig,moving){if(!moving){blow(null);return}
+  blow(sig[gi++%sig.length])}
+
+/* ---- 30 pictures a second ---- */
+function look(){
+  let h;
+  if(SHOW){still+=1/30;h=touched?pointer:standIn(S.clock)}
+  else h=S.phase==='intro'?standIn(S.clock):pointer;
+  hand.x=lerp(hand.x,h.x,.5);hand.y=lerp(hand.y,h.y,.5);
+  now=readPicture(hand);meter(now);const q=watch.see(now);live=q;
+  hist.push(now);if(hist.length>30)hist.shift();
+  const moving=q.m>MOVE;S.idle=moving?0:S.idle+1/30;S.calm=q.m<CALM?S.calm+1/30:0;if(moving)S.moved+=1/30;
+  if(SHOW==='mirror'){
+    if(!rec)rec={frames:demo.frames.slice(),sig:[]};
+    if(touched&&moving){rec.frames.push(now);if(rec.frames.length>150)rec.frames.shift()}
+    if(touched&&still>1.4){if(!play){play=Replay(rec.frames);play.join(shown)}shown=play.next()}else{play=null;shown=now}return}
+  if(SHOW==='grass'){const g=q.s*demo.k;touched?blow({s:clamp(g,-1.5,1.5),v:Array.from(q.v,z=>clamp(z*demo.k,-1.5,1.5))}):recall(demo.sig,true);return}
+  switch(S.phase){
+    case'intro':shown=now;recall(old||demo.sig,true);break;
+    case'mirror':shown=now;if(S.t>T.mirror)go('wave');break;
+    case'wave':shown=now;
+      if(!rec.on){if(S.moved>.15){rec.on=true;S.t=0;S.moved=0;say('Keep waving.')}else if(S.idle>T.idle)go('intro');break}
+      rec.frames.push(now);rec.sig.push(q);
+      if(S.t>T.record){if(S.moved<1.5){rec={frames:[],sig:[],on:false};S.moved=0;say('A bigger wave.')}
+        else{const on=rec.sig.filter(z=>z.m>MOVE),gx=on.reduce((a,z)=>a+z.x,0)/on.length;aim=.5+(gx-.5)*.72;rec.sig=normalise(trim(rec.sig));go('learned')}}break;
+    case'learned':shown=now;recall(rec.sig,S.t>1.6);if(S.t>T.learned)go('again');break;
+    case'again':{const lag=Math.floor(clamp(S.t/T.again)*7);shown=hist[Math.max(0,hist.length-1-lag)];recall(rec.sig,S.idle<.35);
+      if(S.t>T.again&&(S.moved>1.5||S.t>T.again*2))go('still');break}
+    case'still':shown=hist[Math.max(0,hist.length-8)];recall(rec.sig,S.idle<.35);if(S.calm>.9||S.t>9)go('hush');break;
+    case'hush':shown=now;recall(rec.sig,S.idle<.35);if(S.t>T.hush)go('broke');break;
+    case'broke':shown=play.next();recall(rec.sig,S.idle<.35);
+      if(S.t>3.5&&S.t<T.broke)say(S.idle>1?'You are still. Your reflection isn’t.':'Your reflection isn’t following you.','right');if(S.t>T.broke)go('ask');break;
+    case'ask':shown=play.next();recall(rec.sig,S.idle<.35);if(S.t>T.look)choose('none');break;
+    case'end':shown=play.next();recall(rec.sig,S.idle<.35);if(S.idle>T.idle||S.t>T.idle*3)go('intro')}}
+{const raw=Watcher();let p=.08;for(const f of demo.frames)p=Math.max(p,Math.abs(raw.see(f).s));demo.k=1.3/p}
+function step(){S.clock+=1/60;S.t+=1/60;focus=lerp(focus,aim,.04);if(++S.tick%2===0)look();growStep()}
 
 /* ---- Draw ---- */
-const ghost=Body();
-function drawDemo(){
-  if(SHOW==='shapes'){midnight(0,0,W,H);const cols=W<640?2:3,rows=6/cols,w=W/cols,h=H/rows,t=form.t;
-    for(let k=0;k<6;k++){form.t=k*MORPH;form.draw((k%cols+.5)*w,(Math.floor(k/cols)+.5)*h,Math.min(w,h)*.92,SKIN,1)}form.t=t;return}
-  const r=Math.min(W*.5,H*.62)*(W<640?1.15:1),g=r*STONE*1.2,w=W/2-2*g;mist(0,0,W,H);
-  c.fillStyle=INK;c.globalAlpha=.2;c.fillRect(W/2,0,1,H);c.globalAlpha=1;
-  ghost.draw(g+sm.x*w,g+sm.y*(H-2*g),r,genome,INK);body.draw(W/2+g+dbl.x*w,g+dbl.y*(H-2*g),r,genome,INK)}
+function shade(x,y,w,h,col,amt){const g=c.createLinearGradient(0,y,0,y+h);g.addColorStop(0,col);g.addColorStop(.55,col);g.addColorStop(1,col.replace(/[\d.]+\)$/,'0)'));c.globalAlpha=amt;c.fillStyle=g;c.fillRect(x,y,w,h);c.globalAlpha=1}
 function draw(){
-  c.setTransform(DPR,0,0,DPR,0,0);c.globalAlpha=1;mist(0,0,W,H);
-  if(SHOW==='shapes'||SHOW==='double')return drawDemo();
+  c.setTransform(DPR,0,0,DPR,0,0);c.globalAlpha=1;
+  if(SHOW==='grass'){drawGrass(0,0,W,H);return}
+  if(SHOW==='mirror'){drawWater(0,0,W,H);drawPicture(shown,0,0,W,H);return}
   const s=S.split,A=portrait?{x:0,y:0,w:W,h:H*s}:{x:0,y:0,w:W*s,h:H},B=portrait?{x:0,y:H*s,w:W,h:H*(1-s)}:{x:W*s,y:0,w:W*(1-s),h:H};
-  const r=Math.min(portrait?W*.95:W*.5,portrait?H*.5:H)*.9,end=S.phase==='end';
-  if(B.w>2&&B.h>2){c.save();c.beginPath();c.rect(B.x,B.y,B.w,B.h);c.clip();
-    if(S.mode==='camera'&&S.phase!=='intro')halftone(S.phase==='learn'?cam.frames[cam.frames.length-1]:cam.shown,B.x,B.y,B.w,B.h,INK);
-    else{const p=S.phase==='learn'?sm:dbl;let R0=B;if(S.phase==='intro')R0={...B,h:B.h*(portrait?.2:.5)};
-      if(end&&S.choice==='surface'&&!portrait)R0={x:W*.56,y:0,w:W*.44,h:H};if(end&&portrait)R0={...B,h:B.h*.22};
-      if(S.phase==='ask')R0={...B,h:B.h*(portrait?.6:.78)};
-      c.save();const br=(S.phase==='intro'?r*(portrait?.4:.8):end&&portrait?r*.6:r)*(portrait?1.1:1),g=S.phase==='learn'?0:Math.min(br*STONE*1.2,R0.w/2,R0.h/2);body.draw(R0.x+g+p.x*(R0.w-2*g),R0.y+g+p.y*(R0.h-2*g),br,genome,INK);c.restore()}
-    if(end&&S.choice==='none'&&portrait||end&&S.mode==='camera'&&S.choice==='surface'){c.globalAlpha=.82;c.fillStyle=SKIN;c.fillRect(B.x,B.y,S.mode==='camera'&&!portrait?W*.56:B.w,B.h)}
-    c.restore()}
-  if(A.w>2&&A.h>2){c.save();c.beginPath();c.rect(A.x,A.y,A.w,A.h);c.clip();midnight(A.x,A.y,A.w,A.h);
-    let cx=A.x+A.w/2,cy=A.y+A.h/2,al=1;
-    if(S.phase==='intro'||S.phase==='ask')cy-=A.h*.1;
-    if(end&&S.choice==='pattern'){if(portrait)cy=H*.27;else cx=W*.75}
-    if(end&&S.choice==='none'&&!portrait)al=.16;
-    form.draw(cx,cy,r*1.02,SKIN,al);c.restore()}
-  if(!$('inside').hidden){const g=signature(me.log.slice(-900));const l=dblM.log.slice(-900),f=form.log.slice(-900),u=me.log.slice(-900),o=v=>v==null?'–':Math.round(v*100)+'%';
-    $('inside').textContent=g?`pace         ${g.pace.toFixed(2)} screen/s\nhesitation   ${Math.round(g.hesitation*100)}% still\nrhythm       ${g.rhythm.toFixed(2)} starts/s\nturn         ${g.turn.toFixed(2)} rad/s\ndouble drift ${Math.round(drift()*100)}%\nform match   ${o(match(u,f))}\ndouble match ${o(match(u,l))}`:'waiting for movement'}}
-let last=0,acc=0;
-let seen=true;if(SHOW)new IntersectionObserver(a=>{seen=a[a.length-1].isIntersecting}).observe(cv);
-function frame(n){if(!seen||(SHOW&&reduced&&n>1500&&still>3)){last=n;requestAnimationFrame(frame);return}const dt=Math.min(.1,(n-last)/1000||0);last=n;acc+=dt;while(acc>=1/60){step();acc-=1/60}
-  S.split=reduced?S.target:lerp(S.split,S.target,1-Math.pow(.15,dt));if(Math.abs(S.split-S.target)<.002)S.split=S.target;draw();requestAnimationFrame(frame)}
-requestAnimationFrame(frame);
+  const top=S.phase==='intro'?(portrait?.63:.42):S.phase==='ask'?(portrait?.36:.3):0;
+  if(B.w>2&&B.h>2){drawWater(B.x,B.y,B.w,B.h);
+    if(S.phase==='intro')drawPicture(shown,B.x,B.y+B.h*top,B.w,B.h*(1-top));
+    else if(S.phase==='ask')drawPicture(shown,B.x,B.y+B.h*top,B.w,B.h*(1-top));
+    else if(S.phase==='end'&&S.choice==='surface')portrait?drawPicture(shown,0,H*.42,W,H*.58):drawPicture(shown,W*.42,0,W*.58,H);
+    else drawPicture(shown,B.x,B.y,B.w,B.h)}
+  if(A.w>2&&A.h>2){drawGrass(A.x,A.y,A.w,A.h,S.phase==='end'?A.h-$('result').offsetHeight:1e9)}}
+let last=0,acc=0,seen=true;
+if(SHOW)new IntersectionObserver(a=>{seen=a[a.length-1].isIntersecting}).observe(cv);
+function frame(n){requestAnimationFrame(frame);const dt=Math.min(.1,(n-last)/1000||0);last=n;if(!seen||(SHOW&&reduced&&!touched&&n>1500))return;
+  acc+=dt;while(acc>=1/60){step();acc-=1/60}
+  S.split=reduced?S.target:lerp(S.split,S.target,1-Math.pow(.12,dt));if(Math.abs(S.split-S.target)<.002)S.split=S.target;draw()}
+whose();requestAnimationFrame(frame);
 
 /* ---- Input ---- */
-addEventListener('message',e=>{if(e.origin===location.origin||location.protocol==='file:')if(e.data&&typeof e.data.drift==='number')level=clamp(e.data.drift)});
-addEventListener('pointermove',e=>{still=0;raw.x=e.clientX/W;raw.y=e.clientY/H;});
-cv.addEventListener('pointerdown',e=>{raw.x=e.clientX/W;raw.y=e.clientY/H});
-$('goCursor').onclick=()=>begin('cursor');$('goCam').onclick=()=>begin('camera');
-$('pickA').onclick=()=>choose('pattern');$('pickB').onclick=()=>choose('surface');
-$('again').onclick=()=>go('intro');
-$('forget').onclick=()=>{try{localStorage.removeItem(KEY)}catch(e){}field=[];$('rNote').textContent='Every past mover has been forgotten.'};
-addEventListener('keydown',e=>{if(SHOW)return;if(e.key==='i'||e.key==='I')$('inside').hidden=!$('inside').hidden;
-  if(e.key==='Escape')go('intro');if(e.key==='1')choose('pattern');if(e.key==='2')choose('surface')});
-/* for rehearsal: piece.step() advances one 60 Hz tick */
-window.piece={S,step,raw,draw,go,choose,match,get logs(){return{me:me.log,form:form.log,dbl:dblM.log}},get drift(){return drift()}};
+const point=e=>{pointer.x=e.clientX/W;pointer.y=e.clientY/H;touched=true;still=0};
+addEventListener('pointermove',point);cv.addEventListener('pointerdown',point);
+$('goCam').onclick=()=>begin('camera');$('goCursor').onclick=()=>begin('cursor');
+$('pickA').onclick=()=>choose('pattern');$('pickB').onclick=()=>choose('surface');$('again').onclick=()=>go('intro');
+$('forget').onclick=()=>{try{localStorage.removeItem(KEY)}catch(e){}$('rNote').textContent='Your wave has been forgotten.'};
+addEventListener('keydown',e=>{if(SHOW)return;if(e.key==='Escape')go('intro');if(e.key==='1')choose('pattern');if(e.key==='2')choose('surface')});
+/* for rehearsal and testing: piece.step() advances one 60th of a second */
+window.piece={S,step,draw,go,choose,pointer,blades,get live(){return live},get rec(){return rec},get frames(){return{shown,now}}};
 })();
