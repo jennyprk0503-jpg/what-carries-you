@@ -1,5 +1,5 @@
 (()=>{
-const SHOW=new URLSearchParams(location.search).get('show');       // hero | grass | mirror: live demos on the home page
+const SHOW=new URLSearchParams(location.search).get('show');       // hero | grass (the shapes) | mirror: live demos on the home page
 if(SHOW)document.documentElement.classList.add('demo');
 const $=id=>document.getElementById(id),cv=$('stage'),c=cv.getContext('2d');
 const TAU=Math.PI*2,clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),lerp=(a,b,t)=>a+(b-a)*t,R=Math.random;
@@ -9,8 +9,8 @@ const ICE='#9be8ee',VIOLET='#a88cff',GROUND='#0a252e';
 /* ---- Timing you may want to tune (seconds) ---- */
 const T={mirror:5,       // you and your reflection
   record:5,              // length of the wave it learns
-  learned:7,             // the grass shows you your wave
-  again:8,               // you and the grass wave together
+  learned:7,             // the shapes show you your wave
+  again:8,               // you and the shapes wave together
   hush:1.8,              // everything is still
   broke:12,              // the reflection moves without you
   look:30,               // how long it waits for an answer
@@ -66,28 +66,35 @@ function Watcher(){return{g:null,x:.5,y:.5,s:0,v:new Float32Array(COLS),m:0,see(
   this.s=lerp(this.s,n>4?clamp(A/(B+300),-2,2):0,.55);
   for(let k=0;k<COLS;k++){this.v[k]=lerp(this.v[k],n>4?clamp(a[k]/(b[k]+300),-2,2):0,.5);out.v[k]=this.v[k]}
   out.s=this.s;out.x=this.x;out.y=this.y;return out}}}
-/* Even out a big wave and a small one, so each person's wave is equally strong in the grass */
+/* Even out a big wave and a small one, so each person's wave is equally strong in the shapes */
 function normalise(sig){const a=sig.map(q=>Math.abs(q.s)).sort((x,y)=>x-y),k=1/Math.max(.08,a[Math.floor(a.length*.85)]||1);
   return sig.map(q=>({m:q.m,s:clamp(q.s*k,-1.6,1.6),x:q.x,y:q.y,v:Array.from(q.v,z=>clamp(z*k,-1.6,1.6))}))}
 function trim(sig){let a=0,b=sig.length;while(a<b-20&&sig[a].m<CALM)a++;while(b>a+20&&sig[b-1].m<CALM)b--;return sig.slice(a,b)}
 
-/* ---- The grass ---- */
-const LAYERS=[{n:110,h:.66,w:2,a:.3},{n:100,h:.54,w:3,a:.5},{n:86,h:.4,w:4.2,a:.85}];
-const rnd=(()=>{let s=7;return()=>(s=(s*16807)%2147483647)/2147483647})();
-const blades=LAYERS.flatMap((l,d)=>Array.from({length:l.n},(_,i)=>({d,u:(i+.1+.8*rnd())/l.n,h:l.h*(.8+.26*rnd()),lean:(rnd()-.5)*.16,k:52+rnd()*34,a:0,o:0})));
+/* ---- Three shapes: different outsides, one remembered wave ---- */
+const forms=[{kind:'circle',u:.22,k:1},{kind:'square',u:.5,k:.92},{kind:'triangle',u:.78,k:1.08}].map(f=>({...f,p:0,v:0,trail:[]}));
 const wind={s:0,v:new Float32Array(COLS)};
 function blow(q){wind.s=q?q.s:0;for(let k=0;k<COLS;k++)wind.v[k]=q?q.v[k]:0}
-function growStep(){for(const b of blades){const z=b.u*COLS-.5,i=clamp(Math.floor(z),0,COLS-1),j=Math.min(COLS-1,i+1),v=lerp(wind.v[i],wind.v[j],clamp(z-i));
-  const to=.82*Math.tanh(.95*wind.s+.45*v);b.o+=((to-b.a)*b.k-b.o*7.5)/60;b.a+=b.o/60}}
-function drawGrass(x,y,w,h,tall=1e9){const alpha=1;
+function growStep(){for(const f of forms){const to=wind.s*1.15*f.k;f.v+=(to-f.v)*.18;f.p+=f.v/60;f.p-=f.p*1.5/60;
+  f.trail.unshift(f.p);if(f.trail.length>13)f.trail.pop()}}
+function outline(kind,r){c.beginPath();
+  if(kind==='circle')c.arc(0,0,r,0,TAU);
+  else if(kind==='square')c.rect(-r*.88,-r*.88,r*1.76,r*1.76);
+  else{c.moveTo(0,-r*1.08);c.lineTo(r*1.02,r*.72);c.lineTo(-r*1.02,r*.72);c.closePath()}}
+function drawGrass(x,y,w,h,tall=1e9){
   c.save();c.beginPath();c.rect(x,y,w,h);c.clip();
-  const g=c.createRadialGradient(x+w*.5,y+h*.6,0,x+w*.5,y+h*.6,Math.hypot(w,h)*.72);g.addColorStop(0,'#1d2352');g.addColorStop(1,'#070a18');c.fillStyle=g;c.fillRect(x,y,w,h);
-  const Hh=Math.min(h,w*1.15,Math.max(h*.25,tall)/.72);c.lineCap='round';
-  LAYERS.forEach((l,d)=>{const s=c.createLinearGradient(0,y+h,0,y+h-Hh*l.h);s.addColorStop(0,'rgba(38,40,104,.5)');s.addColorStop(.45,'#6f6fd6');s.addColorStop(1,d===2?'#c4f3f4':ICE);
-    c.strokeStyle=s;c.globalAlpha=l.a*alpha;c.lineWidth=l.w*Math.max(.75,Math.min(1.5,w/640));c.beginPath();
-    for(const b of blades){if(b.d!==d)continue;const L=Hh*b.h,bx=x+w*(-.04+1.08*b.u),by=y+h+6,t=b.a+b.lean;
-      c.moveTo(bx,by);c.quadraticCurveTo(bx+L*.12*Math.sin(t*.5),by-L*.55,bx+L*Math.sin(t)*.82,by-L*(.35+.65*Math.cos(t)))}
-    c.stroke()});c.restore()}
+  const g=c.createRadialGradient(x+w*.5,y+h*.6,0,x+w*.5,y+h*.6,Math.hypot(w,h)*.72);g.addColorStop(0,'#1d2352');g.addColorStop(1,'#070a18');c.globalAlpha=1;c.fillStyle=g;c.fillRect(x,y,w,h);
+  const room=Math.min(h,Math.max(h*.3,tall)),cy=y+h-room*.48,r=Math.min(w*.085,room*.2);
+  c.lineJoin='round';
+  for(const f of forms){
+    const draw1=(p,alpha,lit)=>{c.save();const q=Math.tanh(p/.12)*.12;c.translate(x+w*f.u+q*w,cy-Math.abs(p)*r*1.1);c.rotate(p*1.6);
+      const gr=c.createLinearGradient(-r,-r,r,r);gr.addColorStop(0,ICE);gr.addColorStop(1,VIOLET);
+      c.globalAlpha=alpha;c.strokeStyle=gr;c.lineWidth=Math.max(2,r*.06);outline(f.kind,r);
+      if(lit){c.fillStyle='rgba(155,232,238,.09)';c.fill();c.shadowColor='rgba(155,232,238,.6)';c.shadowBlur=r*.35*DPR}
+      c.stroke();c.restore()};
+    [12,8,4].forEach((i,n)=>{if(f.trail[i]!=null&&Math.abs(f.trail[i]-f.p)>.004)draw1(f.trail[i],.1+.08*n,false)});
+    draw1(f.p,1,true)}
+  c.restore()}
 
 /* ---- The reflection, drawn as lines of light ---- */
 const expo={lo:20,hi:220};
@@ -110,7 +117,7 @@ function Replay(frames){return{i:0,from:null,fade:0,join(now){
   next(){this.i++;if(this.i>=frames.length)this.join(frames[frames.length-1]);const f=frames[this.i];if(this.fade>=1||!this.from)return f;
     this.fade+=1/20;const t=clamp(this.fade),o=new Uint8Array(f.length);for(let i=0;i<o.length;i++)o[i]=lerp(this.from[i],f[i],t);return o}}}
 
-/* ---- The last person's wave stays in the grass (movement only, in this browser) ---- */
+/* ---- The last person's wave stays in the shapes (movement only, in this browser) ---- */
 const KEY='what-carries-you.wave';
 function loadWave(){try{const w=JSON.parse(localStorage.getItem(KEY));return Array.isArray(w)&&w.length>20?w.map(([s,x,y,...v])=>({m:1,s,x,y,v})):null}catch(e){return null}}
 function saveWave(sig){const r=z=>+z.toFixed(2);try{localStorage.setItem(KEY,JSON.stringify(sig.map(q=>[r(q.s),r(q.x),r(q.y),...q.v.map(r)])))}catch(e){}}
@@ -134,14 +141,14 @@ function go(ph){S.phase=ph;S.t=0;S.moved=0;S.calm=0;
   if(ph==='mirror'||ph==='intro')aim=.5;
   if(ph==='mirror'){S.target=0;watch=Watcher();hist=[];rec=play=null;blow(null);say(isCam()?'This is your reflection.':TOUCH?'This is you. Your finger moves its hand.':'This is you. The cursor is your hand.')}
   if(ph==='wave'){rec={frames:[],sig:[],on:false};say(isCam()?'Wave at yourself.':'Move your hand. Wave.')}
-  if(ph==='learned'){S.target=.5;gi=0;say('The grass learned your wave.','left')}
+  if(ph==='learned'){S.target=.5;gi=0;say('These shapes learned your wave.','left')}
   if(ph==='again'){say('Now wave together.')}
   if(ph==='still'){say('Hold still.')}
   if(ph==='hush'){say('')}
   if(ph==='broke'){play=Replay(rec.frames);play.join(shown)}
   if(ph==='ask'){say('')}
 }
-function whose(){$('whose').textContent=old?'The grass is moving the way the last person waved.':'The grass is waiting for a wave to remember.'}
+function whose(){$('whose').textContent=old?'The shapes are moving the way the last person waved.':'The shapes are waiting for a wave to remember.'}
 async function begin(mode){
   if(mode==='camera'){$('note').textContent='Waiting for the camera…';try{await startCam()}catch(e){
     $('note').textContent=e&&e.name==='NotFoundError'?'No camera was found. You can still play without one.':'The camera is blocked. Allow it in your browser’s site settings and try again, or play without it.';return}
@@ -150,11 +157,11 @@ async function begin(mode){
 const NOTE=$('note').textContent,TOUCH=matchMedia('(pointer: coarse)').matches;if(TOUCH)$('goCursor').textContent='Use touch instead';
 function choose(k){if(S.phase!=='ask')return;S.choice=k;S.target=k==='pattern'?1:k==='surface'?0:.5;
   $('rTitle').textContent=k==='pattern'?'You chose the one that moves like you.':k==='surface'?'You chose the one that looks like you.':'You didn’t choose.';
-  $('rText').textContent=k==='pattern'?'It has never had your face. When you stop, it stops.':k==='surface'?'It stopped following you. It is still waving.':'One has your movement. One has your face. You kept looking for yourself in both.';
-  saveWave(rec.sig);$('rNote').textContent='Your wave stays in this grass for the next person.';
+  $('rText').textContent=k==='pattern'?'They have never had your face. When you stop, they stop.':k==='surface'?'It stopped following you. It is still waving.':'One has your movement. One has your face. You kept looking for yourself in both.';
+  saveWave(rec.sig);$('rNote').textContent='The shapes will remember your wave for the next person.';
   $('result').className=k==='surface'?'b':'a';go('end')}
 
-/* Recall: the grass never copies you live. While you move, it goes through the wave it remembers. */
+/* Recall: the shapes never copies you live. While you move, it goes through the wave it remembers. */
 function recall(sig,moving){if(!moving){blow(null);return}
   blow(sig[gi++%sig.length])}
 
@@ -221,5 +228,5 @@ $('pickA').onclick=()=>choose('pattern');$('pickB').onclick=()=>choose('surface'
 $('forget').onclick=()=>{try{localStorage.removeItem(KEY)}catch(e){}$('rNote').textContent='Your wave has been forgotten.'};
 addEventListener('keydown',e=>{if(SHOW)return;if(e.key==='Escape')go('intro');if(e.key==='1')choose('pattern');if(e.key==='2')choose('surface')});
 /* for rehearsal and testing: piece.step() advances one 60th of a second */
-window.piece={S,step,draw,go,choose,pointer,blades,get live(){return live},get rec(){return rec},get frames(){return{shown,now}}};
+window.piece={S,step,draw,go,choose,pointer,forms,get live(){return live},get rec(){return rec},get frames(){return{shown,now}}};
 })();
