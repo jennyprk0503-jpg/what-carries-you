@@ -5,14 +5,14 @@
 html{scroll-behavior:smooth}
 body{margin:0;background:var(--skin);color:var(--ink);font:400 1.0625rem/1.55 var(--face)}
 h1,h2,h3,p,ol{margin:0}
-h1,h2{font-family:var(--display);line-height:.95;font-weight:500;text-wrap:balance;letter-spacing:-.015em}
+h1,h2{font-family:var(--display);line-height:.95;font-weight:400;text-wrap:balance;letter-spacing:-.015em}
 h1{font-size:clamp(3rem,8.4vw,8rem)}
 h2{font-size:clamp(2rem,4.6vw,4rem)}
-h3{font-family:var(--display);font-size:1.6rem;line-height:1.15;font-weight:600}
+h3{font-family:var(--display);font-size:1.6rem;line-height:1.15;font-weight:400}
 .small{font-size:.9rem}.dark{background:#0b1022;color:var(--ink)}.pale{background:var(--skin);color:var(--ink)}
 .wrap{padding-left:var(--gl);padding-right:var(--gr);display:grid;gap:1.25rem;justify-items:start}
 iframe{border:0;display:block;width:100%}
-.btn{display:inline-flex;align-items:center;min-height:48px;padding:.6rem 1.5rem;border:2px solid currentColor;color:inherit;font-weight:600;text-decoration:none}
+.btn{display:inline-flex;align-items:center;min-height:48px;padding:.6rem 1.5rem;border:2px solid currentColor;color:inherit;font-weight:400;text-decoration:none}
 .right .btn:hover{background:var(--ink);color:var(--skin)}.dark .btn:hover{background:var(--ink);color:var(--skin)}
 :focus-visible{outline:3px solid var(--mutation);outline-offset:4px}.dark :focus-visible{outline-color:#d6a2ff}
 .hero{position:relative;height:min(100svh,60rem);min-height:34rem;overflow:hidden}
