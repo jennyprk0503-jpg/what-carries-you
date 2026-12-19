@@ -186,10 +186,10 @@ function go(ph){S.phase=ph;S.t=0;S.moved=0;S.calm=0;
 function whose(){$('whose').textContent=old?'The shapes are moving the way the last person waved.':'The shapes are waiting for a wave to remember.'}
 async function begin(mode){
   if(mode==='camera'){$('note').textContent='Waiting for the camera…';try{await startCam()}catch(e){
-    $('note').textContent=e&&e.name==='NotFoundError'?'No camera was found. You can still play without one.':'The camera is blocked. Allow it in your browser’s site settings and try again, or play without it.';return}
+    $('note').textContent=e&&e.name==='NotFoundError'?'No camera was found. This piece needs a camera.':'The camera is blocked. Allow it in your browser’s site settings, then try again.';return}
     $('note').textContent=NOTE}
   S.mode=mode;go('mirror')}
-const NOTE=$('note').textContent,TOUCH=matchMedia('(pointer: coarse)').matches;if(TOUCH)$('goCursor').textContent='Use touch instead';
+const NOTE=$('note').textContent,TOUCH=matchMedia('(pointer: coarse)').matches;
 function choose(k){if(S.phase!=='ask')return;S.choice=k;S.target=k==='pattern'?1:k==='surface'?0:.5;
   $('rTitle').textContent=k==='pattern'?'You chose the one that moves like you.':k==='surface'?'You chose the one that looks like you.':'You didn’t choose.';
   $('rText').textContent=k==='pattern'?'They have never had your face. When you stop, they stop.':k==='surface'?'It stopped following you. It is still waving.':'One has your movement. One has your face. You kept looking for yourself in both.';
@@ -258,7 +258,7 @@ whose();requestAnimationFrame(frame);
 /* ---- Input ---- */
 const point=e=>{pointer.x=e.clientX/W;pointer.y=e.clientY/H;touched=true;still=0};
 addEventListener('pointermove',point);cv.addEventListener('pointerdown',point);
-$('goCam').onclick=()=>begin('camera');$('goCursor').onclick=()=>begin('cursor');
+$('goCam').onclick=()=>begin('camera');
 $('pickA').onclick=()=>choose('pattern');$('pickB').onclick=()=>choose('surface');$('again').onclick=()=>go('intro');
 $('forget').onclick=()=>{try{localStorage.removeItem(KEY)}catch(e){}$('rNote').textContent='Your wave has been forgotten.'};
 addEventListener('keydown',e=>{if(SHOW)return;if(e.key==='Escape')go('intro');if(e.key==='1')choose('pattern');if(e.key==='2')choose('surface')});
