@@ -4,7 +4,7 @@ if(SHOW)document.documentElement.classList.add('demo');
 const $=id=>document.getElementById(id),cv=$('stage'),c=cv.getContext('2d');
 const TAU=Math.PI*2,clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),lerp=(a,b,t)=>a+(b-a)*t,R=Math.random;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-const ICE='#c7d9b8',VIOLET='#e0b97a',GROUND='#0f1a13';
+const ICE='#f4f4f4',VIOLET='#9c9c9c',GROUND='#111111';
 
 /* ---- Timing you may want to tune (seconds) ---- */
 const T={mirror:5,       // you and your reflection
@@ -118,14 +118,14 @@ function outline(kind,r){c.beginPath();
   else{c.moveTo(0,-r*1.08);c.lineTo(r*1.02,r*.72);c.lineTo(-r*1.02,r*.72);c.closePath()}}
 function drawGrass(x,y,w,h,tall=1e9){
   c.save();c.beginPath();c.rect(x,y,w,h);c.clip();
-  const g=c.createRadialGradient(x+w*.5,y+h*.6,0,x+w*.5,y+h*.6,Math.hypot(w,h)*.72);g.addColorStop(0,'#1b2a1f');g.addColorStop(1,'#070c08');c.globalAlpha=1;c.fillStyle=g;c.fillRect(x,y,w,h);
+  const g=c.createRadialGradient(x+w*.5,y+h*.6,0,x+w*.5,y+h*.6,Math.hypot(w,h)*.72);g.addColorStop(0,'#171717');g.addColorStop(1,'#050505');c.globalAlpha=1;c.fillStyle=g;c.fillRect(x,y,w,h);
   const room=Math.min(h,Math.max(h*.3,tall)),cy=y+h-room*.48,r=Math.min(w*.085,room*.2);
   c.lineJoin='round';
   for(const f of forms){
     const draw1=(p,alpha,lit)=>{c.save();const q=Math.tanh(p/.12)*.12;c.translate(x+w*f.u+q*w,cy-Math.abs(p)*r*1.1);c.rotate(p*1.6);
       const gr=c.createLinearGradient(-r,-r,r,r);gr.addColorStop(0,ICE);gr.addColorStop(1,VIOLET);
       c.globalAlpha=alpha;c.strokeStyle=gr;c.lineWidth=Math.max(2,r*.06);outline(f.kind,r);
-      if(lit){c.fillStyle='rgba(199,217,184,.08)';c.fill();c.shadowColor='rgba(199,217,184,.5)';c.shadowBlur=r*.35*DPR}
+      if(lit){c.fillStyle='rgba(255,255,255,.06)';c.fill();c.shadowColor='rgba(255,255,255,.45)';c.shadowBlur=r*.35*DPR}
       c.stroke();c.restore()};
     [12,8,4].forEach((i,n)=>{if(f.trail[i]!=null&&Math.abs(f.trail[i]-f.p)>.004)draw1(f.trail[i],.1+.08*n,false)});
     draw1(f.p,1,true)}
@@ -134,13 +134,13 @@ function drawGrass(x,y,w,h,tall=1e9){
 /* ---- The reflection, drawn as lines of light ---- */
 const expo={lo:20,hi:220};
 function meter(f){let lo=255,hi=0;for(let i=0;i<f.length;i+=7){if(f[i]<lo)lo=f[i];if(f[i]>hi)hi=f[i]}expo.lo=lerp(expo.lo,lo,.06);expo.hi=lerp(expo.hi,hi,.06)}
-function drawWater(x,y,w,h){const g=c.createRadialGradient(x+w*.5,y+h*.4,0,x+w*.5,y+h*.4,Math.hypot(w,h)*.72);g.addColorStop(0,'#2a3d2c');g.addColorStop(1,'#080f0a');c.globalAlpha=1;c.fillStyle=g;c.fillRect(x,y,w,h)}
+function drawWater(x,y,w,h){const g=c.createRadialGradient(x+w*.5,y+h*.4,0,x+w*.5,y+h*.4,Math.hypot(w,h)*.72);g.addColorStop(0,'#272727');g.addColorStop(1,'#0a0a0a');c.globalAlpha=1;c.fillStyle=g;c.fillRect(x,y,w,h)}
 let focus=.5,aim=.5;                       // slides the crop so your waving hand stays in the mirror
 function drawPicture(f,x,y,w,h,alpha=1){
   if(!f)return;const s=Math.max(w/PW,h/PH),ox=x+clamp(w/2-PW*s*focus,w-PW*s,0),oy=y+(h-PH*s)*.35,rg=Math.max(40,expo.hi-expo.lo);
   const k=i=>{const v=clamp((f[i]-expo.lo)/rg);return v*v*(1.6-.6*v)*s*.45};
   c.save();c.beginPath();c.rect(x,y,w,h);c.clip();
-  const g=c.createLinearGradient(x,y,x+w,y+h);g.addColorStop(0,'#f1f5ea');g.addColorStop(.55,'#d3e2c5');g.addColorStop(1,'#e2c897');c.fillStyle=g;c.globalAlpha=alpha;c.beginPath();
+  const g=c.createLinearGradient(x,y,x+w,y+h);g.addColorStop(0,'#ffffff');g.addColorStop(.55,'#e8e8e8');g.addColorStop(1,'#cfcfcf');c.fillStyle=g;c.globalAlpha=alpha;c.beginPath();
   const a=Math.max(0,Math.floor((x-ox)/s)-1),b=Math.min(PW,Math.ceil((x+w-ox)/s)+1);
   for(let j=0;j<PH;j++){const py=oy+(j+.5)*s;if(py<y-s||py>y+h+s)continue;c.moveTo(ox+(a+.5)*s,py);
     for(let i=a;i<b;i++)c.lineTo(ox+(i+.5)*s,py-k(j*PW+i));for(let i=b-1;i>=a;i--)c.lineTo(ox+(i+.5)*s,py+k(j*PW+i))}

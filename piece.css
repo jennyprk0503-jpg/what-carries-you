@@ -1,5 +1,5 @@
 /* Layout: one mirror that divides. Words sit at the top, grass and reflection rise from below. */
-:root{--ink:#e4ead9;--ground:#0f1a13;--night:#0b120d;--focus:#e0b97a;--face:"Newsreader",Georgia,serif;--display:"Cormorant Garamond","Newsreader",Georgia,serif;
+:root{--ink:#efefef;--ground:#111111;--night:#0a0a0a;--focus:#ffffff;--face:"Newsreader",Georgia,serif;--display:"Cormorant Garamond","Newsreader",Georgia,serif;
  --gl:max(2rem,env(safe-area-inset-left,0px));--gr:max(2rem,env(safe-area-inset-right,0px));color-scheme:dark}
 *{box-sizing:border-box}[hidden]{display:none!important}
 html,body{height:100%;margin:0}
