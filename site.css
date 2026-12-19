@@ -1,14 +1,14 @@
 /* Layout: the stage's two swapped grounds carry the whole page; the seam runs down the middle. */
-:root{--ink:#d8e6f0;--skin:#0a252e;--mutation:#d6a2ff;--face:"Anybody","Avenir Next","Helvetica Neue",sans-serif;
+:root{--ink:#d8e6f0;--skin:#0a252e;--mutation:#d6a2ff;--face:"Newsreader",Georgia,serif;--display:"Cormorant Garamond","Newsreader",Georgia,serif;
  --g:max(1.25rem,4vw);--gl:max(var(--g),env(safe-area-inset-left,0px));--gr:max(var(--g),env(safe-area-inset-right,0px));color-scheme:dark}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
 body{margin:0;background:var(--skin);color:var(--ink);font:400 1.0625rem/1.55 var(--face)}
 h1,h2,h3,p,ol{margin:0}
-h1,h2{line-height:1;font-weight:600;text-wrap:balance;letter-spacing:-.01em}
-h1{font-size:clamp(3rem,8.4vw,8rem);font-stretch:55%}
-h2{font-size:clamp(2rem,4.6vw,4rem);font-stretch:112%}
-h3{font-size:1.4rem;line-height:1.2;font-weight:600}
+h1,h2{font-family:var(--display);line-height:.95;font-weight:500;text-wrap:balance;letter-spacing:-.015em}
+h1{font-size:clamp(3rem,8.4vw,8rem)}
+h2{font-size:clamp(2rem,4.6vw,4rem)}
+h3{font-family:var(--display);font-size:1.6rem;line-height:1.15;font-weight:600}
 .small{font-size:.9rem}.dark{background:#0b1022;color:var(--ink)}.pale{background:var(--skin);color:var(--ink)}
 .wrap{padding-left:var(--gl);padding-right:var(--gr);display:grid;gap:1.25rem;justify-items:start}
 iframe{border:0;display:block;width:100%}

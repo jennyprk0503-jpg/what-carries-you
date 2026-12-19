@@ -31,19 +31,51 @@ async function startCam(){
   cam.v=document.createElement('video');cam.v.muted=true;cam.v.playsInline=true;cam.v.srcObject=st;await cam.v.play();cam.on=true}
 function stopCam(){if(cam.v&&cam.v.srcObject)cam.v.srcObject.getTracks().forEach(t=>t.stop());cam.on=false;cam.v=null}
 const hand={x:.5,y:.5};                       // where the figure's hand is, 0..1 of the screen
+const fg=document.createElement('canvas');fg.width=PW;fg.height=PH;const fx=fg.getContext('2d');
+function limb(x1,y1,r1,x2,y2,r2){const a=Math.atan2(y2-y1,x2-x1),n=a+Math.PI/2;fx.beginPath();
+  fx.moveTo(x1+Math.cos(n)*r1,y1+Math.sin(n)*r1);fx.lineTo(x2+Math.cos(n)*r2,y2+Math.sin(n)*r2);fx.arc(x2,y2,r2,n,n+Math.PI,true);
+  fx.lineTo(x1-Math.cos(n)*r1,y1-Math.sin(n)*r1);fx.arc(x1,y1,r1,n+Math.PI,n,true);fx.fill()}
+let armSide=1;
 function drawFigure(h){
-  const hx=PW*clamp(.5+(h.x-.5)*.62,.12,.88),hy=PH*clamp(.1+h.y*.62,.08,.8),lean=(h.x-.5)*3,side=1;
-  sg.fillStyle='#161616';sg.fillRect(0,0,PW,PH);
-  const body=sg.createLinearGradient(0,20,0,PH);body.addColorStop(0,'#e8e8e8');body.addColorStop(1,'#8a8a8a');
-  sg.fillStyle=sg.strokeStyle=body;sg.lineCap=sg.lineJoin='round';
-  sg.beginPath();sg.ellipse(72+lean,40,12,15.5,0,0,TAU);sg.fill();
-  sg.fillRect(67+lean*.8,50,10,14);
-  sg.beginPath();sg.moveTo(44,PH);sg.bezierCurveTo(42,72,50,64,66+lean*.6,62);sg.lineTo(78+lean*.6,62);sg.bezierCurveTo(94,64,102,72,100,PH);sg.closePath();sg.fill();
-  // the waving arm: shoulder, elbow, hand
-  const s=hx>=72?1:-1,sx=72+s*22,sy=72,dx=hx-sx,dy=hy-sy,d=Math.max(1,Math.hypot(dx,dy)),L=24,q=Math.sqrt(Math.max(0,L*L-d*d/4));
-  const ex=(sx+hx)/2+s*Math.abs(dy)/d*q,ey=(sy+hy)/2+Math.abs(dx)/d*q*.7;
-  sg.strokeStyle='#cfcfcf';sg.lineWidth=9;sg.beginPath();sg.moveTo(sx,sy);sg.quadraticCurveTo(ex,ey,hx,hy);sg.stroke();
-  sg.fillStyle='#fff';sg.beginPath();sg.ellipse(hx,hy-2,6,7.5,0,0,TAU);sg.fill()}
+  const hx=PW*clamp(.5+(h.x-.5)*.62,.12,.88),hy=PH*clamp(h.y<.7?.1+h.y*.62:lerp(.534,1,clamp((h.y-.7)/.2)),.08,.98),lean=(h.x-.5)*3,cx=72+lean,bx=72+lean*.6;
+  if(hx>cx+5)armSide=1;else if(hx<cx-5)armSide=-1;const s=armSide,W=k=>bx+s*k,O=k=>bx-s*k;
+  fx.clearRect(0,0,PW,PH);fx.globalCompositeOperation='source-over';fx.fillStyle='#d4d4d4';
+  // neck
+  fx.beginPath();fx.moveTo(cx-6,48);fx.lineTo(cx+6,48);fx.bezierCurveTo(cx+6,56,bx+6.5,60,bx+7.5,62);fx.lineTo(bx-7.5,62);fx.bezierCurveTo(bx-6.5,60,cx-6,56,cx-6,48);fx.fill();
+  // head: crown, temples, ears, jaw, chin
+  fx.beginPath();fx.moveTo(cx,20.5);
+  for(const d of[1,-1]){if(d<0)fx.moveTo(cx,20.5);
+    fx.bezierCurveTo(cx+d*8.5,20.3,cx+d*13.4,25,cx+d*13,33.5);
+    fx.bezierCurveTo(cx+d*14.9,34.5,cx+d*15,42.5,cx+d*12.7,45.5);
+    fx.bezierCurveTo(cx+d*12.2,50.5,cx+d*7.5,56.4,cx+d*3.4,57.3);
+    fx.quadraticCurveTo(cx,58.1,cx,58.1);fx.lineTo(cx,20.5)}
+  fx.fill();
+  // shoulders and torso; the side with the raised arm is narrower below the armpit
+  fx.beginPath();fx.moveTo(O(7.5),59);
+  fx.bezierCurveTo(O(8),63.5,O(10),65.5,O(15),67);fx.bezierCurveTo(O(23),69,O(29),70.5,O(31.5),77);
+  fx.bezierCurveTo(O(34),83,O(33.5),95,O(33.5),PH+1);
+  fx.lineTo(W(27),PH+1);fx.bezierCurveTo(W(27),96,W(28),86,W(28.5),81);
+  fx.bezierCurveTo(W(29),73,W(23),69,W(15),67);fx.bezierCurveTo(W(10),65.5,W(8),63.5,W(7.5),59);fx.closePath();fx.fill();
+  // the waving arm: shoulder, elbow, wrist (two-bone reach toward your cursor)
+  const sx=W(25),sy=75,L1=21,L2=19;let tx=s>0?Math.max(hx,cx+24):Math.min(hx,cx-24),ty=hy,dx=tx-sx,dy=ty-sy,d=Math.hypot(dx,dy);
+  const dd=clamp(d,7,L1+L2-.6);if(d>0){tx=sx+dx/d*dd;ty=sy+dy/d*dd}
+  const a=Math.atan2(ty-sy,tx-sx),b=Math.acos(clamp((L1*L1+dd*dd-L2*L2)/(2*L1*dd),-1,1));
+  let best=null;for(const g of[1,-1]){const ex=sx+Math.cos(a+g*b)*L1,ey=sy+Math.sin(a+g*b)*L1,sc=s*(ex-sx)+(ey-sy)*.6;if(!best||sc>best.sc)best={ex,ey,sc}}
+  const{ex,ey}=best;limb(sx,sy,6,ex,ey,4.3);limb(ex,ey,4.2,tx,ty,2.9);
+  // the hand: palm, four fingers, thumb
+  const th=Math.atan2(ty-ey,tx-ex),ux=Math.cos(th),uy=Math.sin(th),px=-uy,py=ux,pcx=tx+ux*4.4,pcy=ty+uy*4.4;
+  limb(tx,ty,2.9,pcx,pcy,4.6);fx.beginPath();fx.ellipse(pcx+ux*.8,pcy+uy*.8,5.2,4.6,th,0,TAU);fx.fill();
+  [[-3.4,-.34,6.4],[-1.15,-.11,8],[1.15,.11,7.6],[3.3,.32,6]].forEach(([o,sp,len])=>{const bx0=pcx+ux*3.8+px*o,by0=pcy+uy*3.8+py*o,t=th+sp;
+    limb(bx0,by0,1.25,bx0+Math.cos(t)*len,by0+Math.sin(t)*len,1)});
+  {const t=th-s*1.45,x0=pcx-px*s*3.4-ux*1.2,y0=pcy-py*s*3.4-uy*1.2;limb(x0,y0,1.5,x0+Math.cos(t)*4.4,y0+Math.sin(t)*4.4,1.05)}
+  // soft light from the front, shadow under the chin, the body falling into darkness
+  fx.globalCompositeOperation='source-atop';
+  let g=fx.createRadialGradient(cx-3,34,2,cx,40,46);g.addColorStop(0,'rgba(255,255,255,.95)');g.addColorStop(.5,'rgba(255,255,255,.25)');g.addColorStop(1,'rgba(255,255,255,0)');fx.fillStyle=g;fx.fillRect(0,0,PW,PH);
+  g=fx.createRadialGradient(cx,60,0,cx,60,9);g.addColorStop(0,'rgba(0,0,0,.4)');g.addColorStop(1,'rgba(0,0,0,0)');fx.fillStyle=g;fx.fillRect(0,0,PW,PH);
+  g=fx.createLinearGradient(0,68,0,PH);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.45)');fx.fillStyle=g;fx.fillRect(0,0,PW,PH);
+  fx.strokeStyle='rgba(0,0,0,.35)';fx.lineWidth=1.1;fx.beginPath();fx.moveTo(O(26),83);fx.quadraticCurveTo(O(27),96,O(26.5),PH);fx.stroke();
+  fx.globalCompositeOperation='source-over';
+  sg.fillStyle='#161616';sg.fillRect(0,0,PW,PH);sg.drawImage(fg,0,0)}
 function readPicture(h){
   if(cam.on&&!SHOW){if(cam.v.readyState>=2){const vw=cam.v.videoWidth||640,vh=cam.v.videoHeight||480,k=Math.max(PW/vw,PH/vh);
       sg.save();sg.translate(PW,0);sg.scale(-1,1);sg.drawImage(cam.v,(PW-vw*k)/2,(PH-vh*k)/2,vw*k,vh*k);sg.restore()}}

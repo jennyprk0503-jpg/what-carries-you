@@ -1,5 +1,5 @@
 /* Layout: one mirror that divides. Words sit at the top, grass and reflection rise from below. */
-:root{--ink:#d8e6f0;--ground:#0a252e;--night:#0b1022;--focus:#d6a2ff;--face:"Anybody","Avenir Next","Helvetica Neue",sans-serif;
+:root{--ink:#d8e6f0;--ground:#0a252e;--night:#0b1022;--focus:#d6a2ff;--face:"Newsreader",Georgia,serif;--display:"Cormorant Garamond","Newsreader",Georgia,serif;
  --gl:max(2rem,env(safe-area-inset-left,0px));--gr:max(2rem,env(safe-area-inset-right,0px));color-scheme:dark}
 *{box-sizing:border-box}[hidden]{display:none!important}
 html,body{height:100%;margin:0}
@@ -10,9 +10,9 @@ h1,h2,p{margin:0}
 .half{position:fixed;width:50%;height:100%;display:flex;flex-direction:column;align-items:flex-start;gap:1rem;pointer-events:none;
  padding-block:max(2.25rem,env(safe-area-inset-top,0px)) 2rem;padding-left:var(--gl);padding-right:var(--gr)}
 .half>*{pointer-events:auto}.half.a{left:0;top:0}.half.b{right:0;bottom:0}
-h1,h2{line-height:1;font-weight:600;text-wrap:balance;letter-spacing:-.01em}
-h1{font-size:clamp(2.6rem,7vw,6.5rem);font-stretch:55%}
-h2{font-size:clamp(1.7rem,3.4vw,3.2rem);font-stretch:100%}
+h1,h2{font-family:var(--display);line-height:.95;font-weight:500;text-wrap:balance;letter-spacing:-.015em}
+h1{font-size:clamp(2.6rem,7vw,6.5rem)}
+h2{font-size:clamp(1.7rem,3.4vw,3.2rem)}
 .half p{max-width:36ch}.small{font-size:.9rem}
 .row{display:flex;flex-wrap:wrap;gap:.75rem 1.25rem;align-items:center}
 button{font:inherit;font-weight:600;min-height:48px;padding:.5rem 1.4rem;border:2px solid var(--ink);background:var(--ground);color:var(--ink);border-radius:0;cursor:pointer}
@@ -24,7 +24,7 @@ button.quiet:hover{background:none;color:#fff}
 a{color:inherit;text-underline-offset:.25em}
 :focus-visible{outline:3px solid var(--focus);outline-offset:3px}
 #prompt{position:fixed;left:50%;bottom:max(2.5rem,env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:max-content;max-width:calc(100% - 2rem);text-align:center;pointer-events:none;
- padding:.7rem 1.3rem;background:var(--ground);font-size:clamp(1.35rem,2.6vw,2.3rem);line-height:1.2;font-weight:600;animation:rise .5s ease-out}
+ padding:.7rem 1.3rem;background:var(--ground);font-size:clamp(1.35rem,2.6vw,2.3rem);line-height:1.2;font-family:var(--display);font-weight:500;font-style:italic;animation:rise .5s ease-out}
 #prompt.left,#prompt.right{max-width:calc(50% - 2rem)}
 #prompt.left{left:25%;background:var(--night)}#prompt.right{left:75%}
 @keyframes rise{from{opacity:0}}
