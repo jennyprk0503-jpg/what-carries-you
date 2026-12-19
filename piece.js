@@ -93,25 +93,33 @@ function Watcher(){return{g:null,x:.5,y:.5,s:0,v:new Float32Array(COLS),m:0,see(
   for(let y=0;y<GH;y++)for(let x=0;x<GW;x++){let s=0;for(let j=0;j<3;j++)for(let i=0;i<3;i++)s+=f[(y*3+j)*PW+x*3+i];g[y*GW+x]=s/9}
   const p=this.g;this.g=g;const out={m:0,s:0,x:this.x,y:this.y,v:new Float32Array(COLS)};if(!p)return out;
   let mean=0;for(let i=0;i<g.length;i++)mean+=g[i]-p[i];mean/=g.length;                     // ignore the camera changing exposure
-  let n=0,cx=0,cy=0,A=0,B=0;const a=new Float32Array(COLS),b=new Float32Array(COLS);
+  let n=0,cx=0,cy=0,ws=0,A=0,B=0;const a=new Float32Array(COLS),b=new Float32Array(COLS);
   for(let y=1;y<GH-1;y++)for(let x=1;x<GW-1;x++){const i=y*GW+x,t=g[i]-p[i]-mean;if(Math.abs(t)<8)continue;
-    const ix=(g[i+1]-g[i-1]+p[i+1]-p[i-1])/4,k=Math.floor(x/GW*COLS);n++;cx+=x;cy+=y;a[k]-=t*ix;b[k]+=ix*ix;A-=t*ix;B+=ix*ix}
+    const ix=(g[i+1]-g[i-1]+p[i+1]-p[i-1])/4,k=Math.floor(x/GW*COLS);const aw=Math.abs(t)-6;n++;ws+=aw;cx+=x*aw;cy+=y*aw;a[k]-=t*ix;b[k]+=ix*ix;A-=t*ix;B+=ix*ix}
   out.m=n/(GW*GH);
-  if(n>4){this.x=lerp(this.x,cx/n/GW,.45);this.y=lerp(this.y,cy/n/GH,.45)}
+  if(n>4&&ws>0){this.x=lerp(this.x,cx/ws/GW,.5);this.y=lerp(this.y,cy/ws/GH,.5)}
   this.s=lerp(this.s,n>4?clamp(A/(B+300),-2,2):0,.55);
   for(let k=0;k<COLS;k++){this.v[k]=lerp(this.v[k],n>4?clamp(a[k]/(b[k]+300),-2,2):0,.5);out.v[k]=this.v[k]}
   out.s=this.s;out.x=this.x;out.y=this.y;return out}}}
 /* Even out a big wave and a small one, so each person's wave is equally strong in the shapes */
-function normalise(sig){const a=sig.map(q=>Math.abs(q.s)).sort((x,y)=>x-y),k=1/Math.max(.08,a[Math.floor(a.length*.85)]||1);
-  return sig.map(q=>({m:q.m,s:clamp(q.s*k,-1.6,1.6),x:q.x,y:q.y,v:Array.from(q.v,z=>clamp(z*k,-1.6,1.6))}))}
+function normalise(sig){let on=sig.filter(q=>q.m>MOVE);if(on.length<10)on=sig;
+  const mx=on.reduce((a,q)=>a+q.x,0)/on.length,my=on.reduce((a,q)=>a+q.y,0)/on.length;
+  const a=on.map(q=>Math.max(Math.abs(q.x-mx),Math.abs(q.y-my))).sort((p,q)=>p-q),k=1/Math.max(.025,a[Math.floor(a.length*.85)]||1);
+  const raw=sig.map(q=>({m:q.m,dx:clamp((q.x-mx)*k,-1.6,1.6),dy:clamp((q.y-my)*k,-1.6,1.6)}));
+  const out=raw.map((q,n)=>{const p=raw[Math.max(0,n-1)],r=raw[Math.min(raw.length-1,n+1)];return{m:q.m,dx:(p.dx+2*q.dx+r.dx)/4,dy:(p.dy+2*q.dy+r.dy)/4}});
+  out.cx=mx;out.cy=my;out.k=k;return out}
 function trim(sig){let a=0,b=sig.length;while(a<b-20&&sig[a].m<CALM)a++;while(b>a+20&&sig[b-1].m<CALM)b--;return sig.slice(a,b)}
 
 /* ---- Three shapes: different outsides, one remembered wave ---- */
-const forms=[{kind:'circle',u:.22,k:1},{kind:'square',u:.5,k:.92},{kind:'triangle',u:.78,k:1.08}].map(f=>({...f,p:0,v:0,trail:[]}));
-const wind={s:0,v:new Float32Array(COLS)};
-function blow(q){wind.s=q?q.s:0;for(let k=0;k<COLS;k++)wind.v[k]=q?q.v[k]:0}
-function growStep(){for(const f of forms){const to=wind.s*1.15*f.k;f.v+=(to-f.v)*.18;f.p+=f.v/60;f.p-=f.p*1.5/60;
-  f.trail.unshift(f.p);if(f.trail.length>13)f.trail.pop()}}
+const forms=[{kind:'circle',u:.22,k:1},{kind:'square',u:.5,k:.96},{kind:'triangle',u:.78,k:1.04}].map(f=>({...f,px:0,py:0,vx:0,trail:[]}));
+const wind={x:0,y:0};
+function blow(q){wind.x=q?q.dx:0;wind.y=q?q.dy:0}
+/* copy you live: your hand's position around where you usually hold it */
+const cen={x:.5,y:.5,k:7};
+function follow(q,moving){if(!moving||!q){blow(null);return}cen.x=lerp(cen.x,q.x,.02);cen.y=lerp(cen.y,q.y,.02);
+  blow({dx:clamp((q.x-cen.x)*cen.k,-1.6,1.6),dy:clamp((q.y-cen.y)*cen.k,-1.6,1.6)})}
+function growStep(){for(const f of forms){const ox=f.px;f.px=lerp(f.px,wind.x*f.k,.2);f.py=lerp(f.py,wind.y*f.k,.2);f.vx=f.px-ox;
+  f.trail.unshift({x:f.px,y:f.py});if(f.trail.length>13)f.trail.pop()}}
 function outline(kind,r){c.beginPath();
   if(kind==='circle')c.arc(0,0,r,0,TAU);
   else if(kind==='square')c.rect(-r*.88,-r*.88,r*1.76,r*1.76);
@@ -122,13 +130,13 @@ function drawGrass(x,y,w,h,tall=1e9){
   const room=Math.min(h,Math.max(h*.3,tall)),cy=y+h-room*.48,r=Math.min(w*.085,room*.2);
   c.lineJoin='round';
   for(const f of forms){
-    const draw1=(p,alpha,lit)=>{c.save();const q=Math.tanh(p/.12)*.12;c.translate(x+w*f.u+q*w,cy-Math.abs(p)*r*1.1);c.rotate(p*1.6);
+    const span=Math.min(w*.17,room*.26),draw1=(p,alpha,lit)=>{c.save();c.translate(x+w*f.u+p.x*span,cy+p.y*span);c.rotate(clamp(p.x*.3,-.5,.5));
       const gr=c.createLinearGradient(-r,-r,r,r);gr.addColorStop(0,ICE);gr.addColorStop(1,VIOLET);
       c.globalAlpha=alpha;c.strokeStyle=gr;c.lineWidth=Math.max(2,r*.06);outline(f.kind,r);
       if(lit){c.fillStyle='rgba(255,255,255,.06)';c.fill();c.shadowColor='rgba(255,255,255,.45)';c.shadowBlur=r*.35*DPR}
       c.stroke();c.restore()};
-    [12,8,4].forEach((i,n)=>{if(f.trail[i]!=null&&Math.abs(f.trail[i]-f.p)>.004)draw1(f.trail[i],.1+.08*n,false)});
-    draw1(f.p,1,true)}
+    [12,8,4].forEach((i,n)=>{const t=f.trail[i];if(t&&Math.hypot(t.x-f.px,t.y-f.py)>.03)draw1(t,.1+.08*n,false)});
+    draw1({x:f.px,y:f.py},1,true)}
   c.restore()}
 
 /* ---- The reflection, drawn as lines of light ---- */
@@ -153,9 +161,9 @@ function Replay(frames){return{i:0,from:null,fade:0,join(now){
     this.fade+=1/20;const t=clamp(this.fade),o=new Uint8Array(f.length);for(let i=0;i<o.length;i++)o[i]=lerp(this.from[i],f[i],t);return o}}}
 
 /* ---- The last person's wave stays in the shapes (movement only, in this browser) ---- */
-const KEY='what-carries-you.wave';
-function loadWave(){try{const w=JSON.parse(localStorage.getItem(KEY));return Array.isArray(w)&&w.length>20?w.map(([s,x,y,...v])=>({m:1,s,x,y,v})):null}catch(e){return null}}
-function saveWave(sig){const r=z=>+z.toFixed(2);try{localStorage.setItem(KEY,JSON.stringify(sig.map(q=>[r(q.s),r(q.x),r(q.y),...q.v.map(r)])))}catch(e){}}
+const KEY='what-carries-you.path';
+function loadWave(){try{const w=JSON.parse(localStorage.getItem(KEY));return Array.isArray(w)&&w.length>20?w.map(([dx,dy])=>({m:1,dx,dy})):null}catch(e){return null}}
+function saveWave(sig){const r=z=>+z.toFixed(2);try{localStorage.setItem(KEY,JSON.stringify(sig.map(q=>[r(q.dx),r(q.dy)])))}catch(e){}}
 
 /* a stand-in wave, so the page is alive before anyone moves */
 const standIn=t=>{const k=t%5,on=clamp(k/.7)*clamp((4.1-k)/.7);return{x:.8+.13*Math.sin(t*6.2)*on,y:lerp(.85,.2,on*on*(3-2*on))}};
@@ -213,24 +221,24 @@ function look(){
     if(!rec)rec={frames:demo.frames.slice(),sig:[]};
     if(touched&&moving){rec.frames.push(now);if(rec.frames.length>150)rec.frames.shift()}
     if(touched&&still>1.4){if(!play){play=Replay(rec.frames);play.join(shown)}shown=play.next()}else{play=null;shown=now}return}
-  if(SHOW==='grass'){const g=q.s*demo.k;touched?blow({s:clamp(g,-1.5,1.5),v:Array.from(q.v,z=>clamp(z*demo.k,-1.5,1.5))}):recall(demo.sig,true);return}
+  if(SHOW==='grass'){touched&&still<3?follow(q,moving):recall(demo.sig,true);return}
   switch(S.phase){
     case'intro':shown=now;recall(old||demo.sig,true);break;
     case'mirror':shown=now;if(S.t>T.mirror)go('wave');break;
-    case'wave':shown=now;
+    case'wave':shown=now;blow(null);
       if(!rec.on){if(S.moved>.15){rec.on=true;S.t=0;S.moved=0;say('Keep waving.')}else if(S.idle>T.idle)go('intro');break}
       rec.frames.push(now);rec.sig.push(q);
       if(S.t>T.record){if(S.moved<1.5){rec={frames:[],sig:[],on:false};S.moved=0;say('A bigger wave.')}
-        else{const on=rec.sig.filter(z=>z.m>MOVE),gx=on.reduce((a,z)=>a+z.x,0)/on.length;aim=.5+(gx-.5)*.72;rec.sig=normalise(trim(rec.sig));go('learned')}}break;
+        else{const on=rec.sig.filter(z=>z.m>MOVE),gx=on.reduce((a,z)=>a+z.x,0)/on.length;aim=.5+(gx-.5)*.72;rec.sig=normalise(trim(rec.sig));cen.x=rec.sig.cx;cen.y=rec.sig.cy;cen.k=rec.sig.k;go('learned')}}break;
     case'learned':shown=now;recall(rec.sig,S.t>1.6);if(S.t>T.learned)go('again');break;
-    case'again':{const lag=Math.floor(clamp(S.t/T.again)*7);shown=hist[Math.max(0,hist.length-1-lag)];recall(rec.sig,S.idle<.35);
+    case'again':{const lag=Math.floor(clamp(S.t/T.again)*7);shown=hist[Math.max(0,hist.length-1-lag)];follow(q,S.idle<.35);
       if(S.t>T.again&&(S.moved>1.5||S.t>T.again*2))go('still');break}
-    case'still':shown=hist[Math.max(0,hist.length-8)];recall(rec.sig,S.idle<.35);if(S.calm>.9||S.t>9)go('hush');break;
-    case'hush':shown=now;recall(rec.sig,S.idle<.35);if(S.t>T.hush)go('broke');break;
-    case'broke':shown=play.next();recall(rec.sig,S.idle<.35);
+    case'still':shown=hist[Math.max(0,hist.length-8)];follow(q,S.idle<.35);if(S.calm>.9||S.t>9)go('hush');break;
+    case'hush':shown=now;follow(q,S.idle<.35);if(S.t>T.hush)go('broke');break;
+    case'broke':shown=play.next();follow(q,S.idle<.35);
       if(S.t>3.5&&S.t<T.broke)say(S.idle>1?'You are still. Your reflection isn’t.':'Your reflection isn’t following you.','right');if(S.t>T.broke)go('ask');break;
-    case'ask':shown=play.next();recall(rec.sig,S.idle<.35);if(S.t>T.look)choose('none');break;
-    case'end':shown=play.next();recall(rec.sig,S.idle<.35);if(S.idle>T.idle||S.t>T.idle*3)go('intro')}}
+    case'ask':shown=play.next();follow(q,S.idle<.35);if(S.t>T.look)choose('none');break;
+    case'end':shown=play.next();follow(q,S.idle<.35);if(S.idle>T.idle||S.t>T.idle*3)go('intro')}}
 {const raw=Watcher();let p=.08;for(const f of demo.frames)p=Math.max(p,Math.abs(raw.see(f).s));demo.k=1.3/p}
 function step(){S.clock+=1/60;S.t+=1/60;focus=lerp(focus,aim,.04);if(++S.tick%2===0)look();growStep()}
 
