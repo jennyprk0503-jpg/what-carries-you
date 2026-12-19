@@ -108,7 +108,7 @@ function normalise(sig){let on=sig.filter(q=>q.m>MOVE);if(on.length<10)on=sig;
   const raw=sig.map(q=>({m:q.m,dx:clamp((q.x-mx)*k,-1.6,1.6),dy:clamp((q.y-my)*k,-1.6,1.6)}));
   const out=raw.map((q,n)=>{const p=raw[Math.max(0,n-1)],r=raw[Math.min(raw.length-1,n+1)];return{m:q.m,dx:(p.dx+2*q.dx+r.dx)/4,dy:(p.dy+2*q.dy+r.dy)/4}});
   out.cx=mx;out.cy=my;out.k=k;return out}
-function trim(sig){let a=0,b=sig.length;while(a<b-20&&sig[a].m<CALM)a++;while(b>a+20&&sig[b-1].m<CALM)b--;return sig.slice(a,b)}
+function trim(sig){let a=0,b=sig.length;while(a<b-20&&sig[a].m<CALM)a++;while(b>a+20&&sig[b-1].m<CALM)b--;const o=sig.slice(a,b);o.start=a;return o}
 
 /* ---- Three shapes: different outsides, one remembered wave ---- */
 const forms=[{kind:'circle',u:.22,k:1},{kind:'square',u:.5,k:.96},{kind:'triangle',u:.78,k:1.04}].map(f=>({...f,px:0,py:0,vx:0,trail:[]}));
@@ -205,6 +205,8 @@ function choose(k){if(S.phase!=='ask')return;S.choice=k;S.target=k==='pattern'?1
   $('result').className=k==='surface'?'b':'a';go('end')}
 
 /* Recall: the shapes never copies you live. While you move, it goes through the wave it remembers. */
+/* the shapes play the same moment of your wave that the reflection is replaying */
+function replayShapes(){const j=play.i-rec.off;blow(j>=0&&j<rec.sig.length?rec.sig[j]:null)}
 function recall(sig,moving){if(!moving){blow(null);return}
   blow(sig[gi++%sig.length])}
 
@@ -229,7 +231,7 @@ function look(){
       if(!rec.on){if(S.moved>.15){rec.on=true;S.t=0;S.moved=0;say('Keep waving.')}else if(S.idle>T.idle)go('intro');break}
       rec.frames.push(now);rec.sig.push(q);
       if(S.t>T.record){if(S.moved<1.5){rec={frames:[],sig:[],on:false};S.moved=0;say('A bigger wave.')}
-        else{const on=rec.sig.filter(z=>z.m>MOVE),gx=on.reduce((a,z)=>a+z.x,0)/on.length;aim=.5+(gx-.5)*.72;rec.sig=normalise(trim(rec.sig));cen.x=rec.sig.cx;cen.y=rec.sig.cy;cen.k=rec.sig.k;go('learned')}}break;
+        else{const on=rec.sig.filter(z=>z.m>MOVE),gx=on.reduce((a,z)=>a+z.x,0)/on.length;aim=.5+(gx-.5)*.72;{const tr=trim(rec.sig);rec.off=tr.start;rec.sig=normalise(tr)}cen.x=rec.sig.cx;cen.y=rec.sig.cy;cen.k=rec.sig.k;go('learned')}}break;
     case'learned':shown=now;recall(rec.sig,S.t>1.6);if(S.t>T.learned)go('again');break;
     case'again':{const lag=Math.floor(clamp(S.t/T.again)*7);shown=hist[Math.max(0,hist.length-1-lag)];follow(q,S.idle<.35);
       if(S.t>T.again&&(S.moved>1.5||S.t>T.again*2))go('still');break}
@@ -237,8 +239,8 @@ function look(){
     case'hush':shown=now;follow(q,S.idle<.35);if(S.t>T.hush)go('broke');break;
     case'broke':shown=play.next();follow(q,S.idle<.35);
       if(S.t>3.5&&S.t<T.broke)say(S.idle>1?'You are still. Your reflection isn’t.':'Your reflection isn’t following you.','right');if(S.t>T.broke)go('ask');break;
-    case'ask':shown=play.next();follow(q,S.idle<.35);if(S.t>T.look)choose('none');break;
-    case'end':shown=play.next();follow(q,S.idle<.35);if(S.idle>T.idle||S.t>T.idle*3)go('intro')}}
+    case'ask':shown=play.next();replayShapes();if(S.t>T.look)choose('none');break;
+    case'end':shown=play.next();replayShapes();if(S.idle>T.idle||S.t>T.idle*3)go('intro')}}
 {const raw=Watcher();let p=.08;for(const f of demo.frames)p=Math.max(p,Math.abs(raw.see(f).s));demo.k=1.3/p}
 function step(){S.clock+=1/60;S.t+=1/60;focus=lerp(focus,aim,.04);if(++S.tick%2===0)look();growStep()}
 
@@ -271,5 +273,5 @@ $('pickA').onclick=()=>choose('pattern');$('pickB').onclick=()=>choose('surface'
 $('forget').onclick=()=>{try{localStorage.removeItem(KEY)}catch(e){}$('rNote').textContent='Your wave has been forgotten.'};
 addEventListener('keydown',e=>{if(SHOW)return;if(e.key==='Escape')go('intro');if(e.key==='1')choose('pattern');if(e.key==='2')choose('surface')});
 /* for rehearsal and testing: piece.step() advances one 60th of a second */
-window.piece={S,step,draw,go,choose,pointer,forms,get live(){return live},get rec(){return rec},get frames(){return{shown,now}}};
+window.piece={S,step,draw,go,choose,pointer,forms,get live(){return live},get rec(){return rec},get play(){return play},get frames(){return{shown,now}}};
 })();
