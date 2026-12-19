@@ -200,7 +200,7 @@ async function begin(mode){
 const NOTE=$('note').textContent,TOUCH=matchMedia('(pointer: coarse)').matches;
 function choose(k){if(S.phase!=='ask')return;S.choice=k;S.target=k==='pattern'?1:k==='surface'?0:.5;
   $('rTitle').textContent=k==='pattern'?'You chose the one that moves like you.':k==='surface'?'You chose the one that looks like you.':'You didn’t choose.';
-  $('rText').textContent=k==='pattern'?'They have never had your face. When you stop, they stop.':k==='surface'?'It stopped following you. It is still waving.':'One has your movement. One has your face. You kept looking for yourself in both.';
+  $('rText').textContent=k==='pattern'?'They have never had your face. They still move the way you did.':k==='surface'?'It stopped following you. It is still waving.':'One has your movement. One has your face. You kept looking for yourself in both.';
   saveWave(rec.sig);$('rNote').textContent='The shapes will remember your wave for the next person.';
   $('result').className=k==='surface'?'b':'a';go('end')}
 
@@ -237,8 +237,8 @@ function look(){
       if(S.t>T.again&&(S.moved>1.5||S.t>T.again*2))go('still');break}
     case'still':shown=hist[Math.max(0,hist.length-8)];follow(q,S.idle<.35);if(S.calm>.9||S.t>9)go('hush');break;
     case'hush':shown=now;follow(q,S.idle<.35);if(S.t>T.hush)go('broke');break;
-    case'broke':shown=play.next();follow(q,S.idle<.35);
-      if(S.t>3.5&&S.t<T.broke)say(S.idle>1?'You are still. Your reflection isn’t.':'Your reflection isn’t following you.','right');if(S.t>T.broke)go('ask');break;
+    case'broke':shown=play.next();replayShapes();
+      if(S.t>3.5&&S.t<T.broke)say(S.idle>1?'You are still. They are both still waving.':'They aren’t following you anymore.');if(S.t>T.broke)go('ask');break;
     case'ask':shown=play.next();replayShapes();if(S.t>T.look)choose('none');break;
     case'end':shown=play.next();replayShapes();if(S.idle>T.idle||S.t>T.idle*3)go('intro')}}
 {const raw=Watcher();let p=.08;for(const f of demo.frames)p=Math.max(p,Math.abs(raw.see(f).s));demo.k=1.3/p}
