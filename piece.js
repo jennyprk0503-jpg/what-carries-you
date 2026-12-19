@@ -32,13 +32,12 @@ async function startCam(){
 function stopCam(){if(cam.v&&cam.v.srcObject)cam.v.srcObject.getTracks().forEach(t=>t.stop());cam.on=false;cam.v=null}
 const hand={x:.5,y:.5};                       // where the figure's hand is, 0..1 of the screen
 const fg=document.createElement('canvas');fg.width=PW;fg.height=PH;const fx=fg.getContext('2d');
-// a limb drawn as a lit cylinder: bright down the middle, darker at the edges
+// a limb: a tapered rod with round ends, filled flat
 function limb(x1,y1,r1,x2,y2,r2,tone=215){const a=Math.atan2(y2-y1,x2-x1),n=a+Math.PI/2,cn=Math.cos(n),sn=Math.sin(n),r=Math.max(r1,r2);
-  const g=fx.createLinearGradient((x1+x2)/2+cn*r,(y1+y2)/2+sn*r,(x1+x2)/2-cn*r,(y1+y2)/2-sn*r),t=v=>`rgb(${v|0},${v|0},${v|0})`;
-  g.addColorStop(0,t(tone*.62));g.addColorStop(.42,t(tone));g.addColorStop(.6,t(tone*.97));g.addColorStop(1,t(tone*.58));fx.fillStyle=g;fx.beginPath();
+  fx.fillStyle=FILL;fx.beginPath();
   fx.moveTo(x1+cn*r1,y1+sn*r1);fx.lineTo(x2+cn*r2,y2+sn*r2);fx.arc(x2,y2,r2,n,n+Math.PI,true);
   fx.lineTo(x1-cn*r1,y1-sn*r1);fx.arc(x1,y1,r1,n+Math.PI,n,true);fx.fill()}
-const SKIN=228,SHIRT=172;
+const SKIN=228,SHIRT=172,FILL='#e2e2e2';
 let armSide=1;
 function drawFigure(h){
   const hx=PW*clamp(.5+(h.x-.5)*.75,.06,.94),hy=PH*clamp(h.y<.7?.06+h.y*.7:lerp(.55,1.05,clamp((h.y-.7)/.2)),.05,1.05);
@@ -47,26 +46,24 @@ function drawFigure(h){
   fx.clearRect(0,0,PW,PH);fx.globalCompositeOperation='source-over';
   const gray=v=>`rgb(${v|0},${v|0},${v|0})`;
   // neck, in shadow under the jaw
-  let g=fx.createLinearGradient(0,48,0,62);g.addColorStop(0,gray(SKIN*.55));g.addColorStop(.5,gray(SKIN*.8));g.addColorStop(1,gray(SKIN*.9));fx.fillStyle=g;
+  let g=fx.createLinearGradient(0,48,0,62);g.addColorStop(0,gray(SKIN*.55));g.addColorStop(.5,gray(SKIN*.8));g.addColorStop(1,gray(SKIN*.9));fx.fillStyle=FILL;
   fx.beginPath();fx.moveTo(cx-5,47);fx.bezierCurveTo(cx-5,53,bx-5.4,56,bx-7,60);fx.lineTo(bx+7,60);fx.bezierCurveTo(bx+5.4,56,cx+5,53,cx+5,47);fx.closePath();fx.fill();
   // the other arm hanging at the side, sleeve over the shoulder
   limb(O(21),71,5,O(23.5),98,4.3,SKIN*.92);limb(O(23.5),98,4.2,O(23),126,3.6,SKIN*.92);
   // shirt: crew neck, trapezius, shoulders, chest
-  g=fx.createRadialGradient(bx-4,66,2,bx,74,46);g.addColorStop(0,gray(SHIRT*1.25));g.addColorStop(.55,gray(SHIRT));g.addColorStop(1,gray(SHIRT*.55));fx.fillStyle=g;
-  fx.beginPath();fx.moveTo(bx-6.5,58.5);fx.bezierCurveTo(bx-4,63.5,bx+4,63.5,bx+6.5,58.5);
+  g=fx.createRadialGradient(bx-4,66,2,bx,74,46);g.addColorStop(0,gray(SHIRT*1.25));g.addColorStop(.55,gray(SHIRT));g.addColorStop(1,gray(SHIRT*.55));fx.fillStyle=FILL;
+  fx.beginPath();fx.moveTo(bx-6.5,58.5);fx.bezierCurveTo(bx-4,56.5,bx+4,56.5,bx+6.5,58.5);
   for(const d of[1,-1]){const X=k=>bx+d*k;
-    if(d>0){fx.bezierCurveTo(X(10),60.5,X(16),62,X(20),64);fx.bezierCurveTo(X(22),65.5,X(22.5),69,X(21.5),74);fx.bezierCurveTo(X(19.5),80,X(19.2),92,X(19),PH+2)}
-    else{fx.lineTo(X(19),PH+2);fx.bezierCurveTo(X(19.2),92,X(19.5),80,X(21.5),74);fx.bezierCurveTo(X(22.5),69,X(22),65.5,X(20),64);fx.bezierCurveTo(X(16),62,X(10),60.5,X(6.5),58.5)}}
+    if(d>0){fx.bezierCurveTo(X(10),60.5,X(16),62,X(20),64);fx.bezierCurveTo(X(22),65.5,X(22.5),69,X(21.5),74);fx.bezierCurveTo(X(19.5),80,X(18.4),92,X(17),PH+2)}
+    else{fx.lineTo(X(17),PH+2);fx.bezierCurveTo(X(18.4),92,X(19.5),80,X(21.5),74);fx.bezierCurveTo(X(22.5),69,X(22),65.5,X(20),64);fx.bezierCurveTo(X(16),62,X(10),60.5,X(6.5),58.5)}}
   fx.closePath();fx.fill();
   limb(O(20.5),69,6.6,O(22.5),83,6,SHIRT*1.05);                       // sleeve of the hanging arm
   // head: hair, temples, ears, cheekbones, jaw, chin
-  g=fx.createRadialGradient(cx-2.5,38,1,cx,40,17);g.addColorStop(0,gray(SKIN*1.1));g.addColorStop(.7,gray(SKIN*.92));g.addColorStop(1,gray(SKIN*.68));fx.fillStyle=g;
-  const half=d=>{fx.bezierCurveTo(cx+d*7.5,26.5,cx+d*10.6,30,cx+d*10.4,37);fx.bezierCurveTo(cx+d*11.9,37.2,cx+d*12.1,43.5,cx+d*10.3,45.5);
-    fx.bezierCurveTo(cx+d*9.6,50,cx+d*6,54.5,cx+d*2.6,55.4);fx.quadraticCurveTo(cx,56,cx,56)};
-  fx.beginPath();fx.moveTo(cx,26.3);half(1);fx.moveTo(cx,26.3);half(-1);fx.lineTo(cx,26.3);fx.fill();
-  g=fx.createLinearGradient(0,24,0,36);g.addColorStop(0,gray(150));g.addColorStop(1,gray(178));fx.fillStyle=g;     // hair
-  fx.beginPath();fx.moveTo(cx-10.9,37);fx.bezierCurveTo(cx-12,27,cx-6,23.6,cx+.5,23.8);fx.bezierCurveTo(cx+7,23.8,cx+12,27.5,cx+10.9,37);
-  fx.bezierCurveTo(cx+9.6,32,cx+6,30.2,cx+1,31);fx.bezierCurveTo(cx-4,30.2,cx-9.4,32,cx-10.9,37);fx.fill();
+  g=fx.createRadialGradient(cx-2.5,38,1,cx,40,17);g.addColorStop(0,gray(SKIN*1.1));g.addColorStop(.7,gray(SKIN*.92));g.addColorStop(1,gray(SKIN*.68));fx.fillStyle=FILL;
+  const half=d=>{fx.bezierCurveTo(cx+d*7,25,cx+d*10.8,28.5,cx+d*10.8,35);fx.bezierCurveTo(cx+d*10.9,37,cx+d*11.6,38,cx+d*11.6,40);
+    fx.bezierCurveTo(cx+d*11.7,43.5,cx+d*10.9,46,cx+d*10.2,46.5);fx.bezierCurveTo(cx+d*9.4,51,cx+d*6,55,cx+d*2.8,55.8);fx.quadraticCurveTo(cx,56.3,cx,56.3)};
+  fx.beginPath();fx.moveTo(cx,25);half(1);fx.moveTo(cx,25);half(-1);fx.lineTo(cx,25);fx.fill();
+  fx.beginPath();fx.moveTo(cx-11.1,36);fx.bezierCurveTo(cx-12.1,27.5,cx-6.5,23,cx+1,23.2);fx.bezierCurveTo(cx+7.5,23.3,cx+12.2,27.5,cx+11.1,36);fx.lineTo(cx,40);fx.closePath();fx.fill();   // hair
   // the waving arm: shoulder, elbow (down and out), wrist
   const sx=W(20.5),sy=69,L1=29,L2=25;let tx=s>0?Math.max(hx,cx+22):Math.min(hx,cx-22),ty=hy,dx=tx-sx,dy=ty-sy,d=Math.hypot(dx,dy);
   const dd=clamp(d,12,L1+L2-.8);if(d>0){tx=sx+dx/d*dd;ty=sy+dy/d*dd}
@@ -77,14 +74,10 @@ function drawFigure(h){
   limb(sx,sy,6.9,mx,my,6.1,SHIRT*1.08);
   // the hand: palm, four fingers, thumb
   const th=Math.atan2(ty-ey,tx-ex),ux=Math.cos(th),uy=Math.sin(th),px=-uy,py=ux,pcx=tx+ux*5,pcy=ty+uy*5;
-  limb(tx,ty,3,pcx,pcy,4.4,SKIN*1.05);fx.fillStyle=gray(SKIN*1.05);fx.beginPath();fx.ellipse(pcx+ux*.6,pcy+uy*.6,5.4,4.6,th,0,TAU);fx.fill();
+  limb(tx,ty,3,pcx,pcy,4.4,SKIN*1.05);fx.fillStyle=FILL;fx.beginPath();fx.ellipse(pcx+ux*.6,pcy+uy*.6,5.4,4.6,th,0,TAU);fx.fill();
   [[-3.3,-.3,6.8,1.15],[-1.1,-.1,8.6,1.25],[1.1,.08,8.1,1.22],[3.2,.26,6.2,1.05]].forEach(([o,sp,len,r])=>{const x0=pcx+ux*4+px*o,y0=pcy+uy*4+py*o,t=th+sp;
     limb(x0,y0,r,x0+Math.cos(t)*len,y0+Math.sin(t)*len,r*.82,SKIN*1.08)});
   {const t=th-s*.75,x0=pcx-px*s*3.9-ux*1.8,y0=pcy-py*s*3.9-uy*1.8;limb(x0,y0,1.7,x0+Math.cos(t)*5,y0+Math.sin(t)*5,1.15,SKIN*1.02)}
-  // light falls off toward the bottom of the frame
-  fx.globalCompositeOperation='source-atop';
-  g=fx.createLinearGradient(0,72,0,PH);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.4)');fx.fillStyle=g;fx.fillRect(0,0,PW,PH);
-  fx.globalCompositeOperation='source-over';
   sg.fillStyle='#141414';sg.fillRect(0,0,PW,PH);sg.drawImage(fg,0,0)}
 function readPicture(h){
   if(cam.on&&!SHOW){if(cam.v.readyState>=2){const vw=cam.v.videoWidth||640,vh=cam.v.videoHeight||480,k=Math.max(PW/vw,PH/vh);
